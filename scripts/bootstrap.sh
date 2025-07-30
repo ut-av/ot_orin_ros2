@@ -1,5 +1,12 @@
 #!/bin/bash
 
+# This script is used to set up the Jetson Orin.
+# It is designed to be run on a fresh install of Ubuntu 22.04.5 LTS on NVIDIA Jetson Orin.
+# It should not depend on any other files as it will be copied to the Jetson Orin via the command line and run there.
+
+WIRELESS_NETWORK="utexas-iot"
+WIRELESS_PASSWORD="REDACTED_WIFI_PSK"
+
 # Check if the user is root
 if [ "$(id -u)" != "0" ]; then
     echo "This script must be run as root"
@@ -20,46 +27,24 @@ if [ "$(uname -m)" != "$EXPECTED_ARCH" ]; then
     exit 1
 fi
 
-# named arguments:
-# hostname: the desired hostname for the device
+# require the hostname and desired mac address as arguments
+if [ -z "$1" ] || [ -z "$2" ]; then
+    echo "Usage: $0 <hostname> <mac_address>"
+    exit 1
+fi
 
-# Default values
-HOSTNAME=""
-WIRELESS_INTERFACE=""
-MAC_ADDRESS=""
-# Parse named arguments
-while [[ $# -gt 0 ]]; do
-    case $1 in
-        --hostname)
-            HOSTNAME="$2"
-            shift 2
-            ;;
-        --wireless-interface)
-            WIRELESS_INTERFACE="$2"
-            shift 2
-            ;;
-        --mac-address)
-            MAC_ADDRESS="$2"
-            shift 2
-            ;;
-        *)
-            echo "Unknown argument: $1"
-            exit 1
-            ;;
-    esac
-done
-if [ -n "$HOSTNAME" ]; then
-    echo "Setting hostname to $HOSTNAME"
-    hostnamectl set-hostname "$HOSTNAME"
+HOSTNAME="$1"
+MAC_ADDRESS="$2"
+
+# if the current hostname is not the same as the argument, set the hostname
+if [ "$(hostname)" != "$1" ]; then
+    echo "Setting hostname to $1"
+    hostnamectl set-hostname "$1"
 fi
-# if wireless interface is empty, get it from the network interface
-if [ -z "$WIRELESS_INTERFACE" ]; then
-    WIRELESS_INTERFACE=$(ip link show | grep "wl" | awk '{print $2}' | cut -d ':' -f 1)
-fi
-# if mac address is not set, get it from the network.yaml file
-if [ -z "$MAC_ADDRESS" ]; then
-    MAC_ADDRESS=$(grep -A2 "devices:" configurations/network.yaml | grep "mac_address:" | awk '{print $2}')
-fi
+
+# get the wireless interface name
+WIRELESS_INTERFACE=$(ip link show | grep "wl" | awk '{print $2}' | cut -d ':' -f 1)
+
 # check if the machine's current mac address matches the expected value
 if [ "$MAC_ADDRESS" != "$(ip link show dev $WIRELESS_INTERFACE | grep "link/ether" | awk '{print $2}')" ]; then
     # if mac address is not correct, set it
@@ -85,7 +70,5 @@ if [ -n "$WIRELESS_NETWORK" ]; then
     nmcli device wifi connect "$WIRELESS_NETWORK" password "$WIRELESS_PASSWORD"
 fi
 
-# Run the display config script
-source _display_config.sh
-
-# Setup Docker
+# Set display to never turn off
+gsettings set org.gnome.desktop.session idle-delay 0

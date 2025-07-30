@@ -1,4 +1,0 @@
-wireless_network: "utexas-iot"
-wireless_password: "REDACTED_WIFI_PSK"
-orin12:
-  mac_address: "00:04:4B:DE:18:CA"

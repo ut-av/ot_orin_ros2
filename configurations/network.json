@@ -1,0 +1,7 @@
+{
+  "devices": {
+    "orin12": {
+      "mac_address": "00:04:4B:DE:18:CA"
+    }
+  }
+}
