@@ -23,6 +23,15 @@ scp ./scripts/bootstrap.sh orin:/tmp/bootstrap/
 # Call the bootstrap script with sudo on the Orin
 ssh orin "echo 'amrl_user' | sudo -S bash /tmp/bootstrap/bootstrap.sh '$HOSTNAME' '$MAC_ADDRESS'"
 
+# Get the wireless network adapter ip address and record it in the configurations/address.json file
+WIRELESS_IP=$(ssh orin "ip route get 8.8.8.8 | awk '{print \$7}' | head -1")
+echo "Wireless IP address: $WIRELESS_IP"
+
+# Update the address.json file with the IP address
+jq ".devices.\"$HOSTNAME\".wireless_network_ip = \"$WIRELESS_IP\"" configurations/address.json > configurations/address.json.tmp && mv configurations/address.json.tmp configurations/address.json
+
+# Remove the temporary directory on the Orin
+ssh orin "rm -rf /tmp/bootstrap"
 
 
 

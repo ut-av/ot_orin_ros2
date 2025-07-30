@@ -1,0 +1,7 @@
+{
+  "devices": {
+    "orin12": {
+      "wireless_network_ip": "10.159.66.220"
+    }
+  }
+}

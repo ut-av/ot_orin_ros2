@@ -59,7 +59,8 @@ fi
 WIRELESS_INTERFACE=$(ip link show | grep "wl" | awk '{print $2}' | cut -d ':' -f 1)
 
 # check if the machine's current mac address matches the expected value
-if [ "$MAC_ADDRESS" != "$(ip link show dev $WIRELESS_INTERFACE | grep "link/ether" | awk '{print $2}')" ]; then
+CURRENT_MAC=$(ip link show dev $WIRELESS_INTERFACE | grep "link/ether" | awk '{print $2}')
+if [ "$(echo "$MAC_ADDRESS" | tr '[:upper:]' '[:lower:]')" != "$(echo "$CURRENT_MAC" | tr '[:upper:]' '[:lower:]')" ]; then
     # if mac address is not correct, set it
     echo "Setting mac address to $MAC_ADDRESS"
     ip link set dev "$WIRELESS_INTERFACE" down
@@ -79,8 +80,14 @@ if [ "$MAC_ADDRESS" != "$(ip link show dev $WIRELESS_INTERFACE | grep "link/ethe
 fi
 # connect to the wireless network
 if [ -n "$WIRELESS_NETWORK" ]; then
-    echo "Connecting to wireless network $WIRELESS_NETWORK"
-    nmcli device wifi connect "$WIRELESS_NETWORK" password "$WIRELESS_PASSWORD"
+    # Check if already connected to the target network
+    CURRENT_NETWORK=$(nmcli -t -f NAME,TYPE,DEVICE connection show --active | grep "$WIRELESS_INTERFACE" | head -1 | cut -d: -f1)
+    if [ "$CURRENT_NETWORK" != "$WIRELESS_NETWORK" ]; then
+        echo "Connecting to wireless network $WIRELESS_NETWORK"
+        nmcli device wifi connect "$WIRELESS_NETWORK" password "$WIRELESS_PASSWORD"
+    else
+        echo "Already connected to $WIRELESS_NETWORK"
+    fi
 fi
 
 # Set display to never turn off
