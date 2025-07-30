@@ -62,11 +62,7 @@ if [ -z "$MAC_ADDRESS" ]; then
 fi
 # check if the machine's current mac address matches the expected value
 if [ "$MAC_ADDRESS" != "$(ip link show dev $WIRELESS_INTERFACE | grep "link/ether" | awk '{print $2}')" ]; then
-    echo "Mac address does not match the expected value"
-    exit 1
-fi
-# if mac address is not correct, set it
-if [ -n "$MAC_ADDRESS" ]; then
+    # if mac address is not correct, set it
     echo "Setting mac address to $MAC_ADDRESS"
     ip link set dev "$WIRELESS_INTERFACE" down
     ip link set dev "$WIRELESS_INTERFACE" address "$MAC_ADDRESS"
@@ -82,6 +78,11 @@ if [ -n "$MAC_ADDRESS" ]; then
     else
         echo "Warning: Could not find active NetworkManager connection for $WIRELESS_INTERFACE. MAC address will not persist after reboot."
     fi
+fi
+# connect to the wireless network
+if [ -n "$WIRELESS_NETWORK" ]; then
+    echo "Connecting to wireless network $WIRELESS_NETWORK"
+    nmcli device wifi connect "$WIRELESS_NETWORK" password "$WIRELESS_PASSWORD"
 fi
 
 # Run the display config script
