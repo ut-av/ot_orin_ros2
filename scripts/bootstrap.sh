@@ -1,11 +1,19 @@
 #!/bin/bash
 
+# Exit on error and print commands
+set -e
+set -x
+
 # This script is used to set up the Jetson Orin.
 # It is designed to be run on a fresh install of Ubuntu 22.04.5 LTS on NVIDIA Jetson Orin.
 # It should not depend on any other files as it will be copied to the Jetson Orin via the command line and run there.
 
+# Wireless network and password
 WIRELESS_NETWORK="utexas-iot"
 WIRELESS_PASSWORD="REDACTED_WIFI_PSK"
+# Only run on Ubuntu 22.04 on NVIDIA Jetson Orin
+EXPECTED_RELEASE="Ubuntu 22.04.5 LTS"
+EXPECTED_ARCH="aarch64"
 
 # Check if the user is root
 if [ "$(id -u)" != "0" ]; then
@@ -13,17 +21,16 @@ if [ "$(id -u)" != "0" ]; then
     exit 1
 fi
 
-# Only run on Ubuntu 22.04 on NVIDIA Jetson Orin
-EXPECTED_RELEASE="Ubuntu 22.04.5 LTS"
-EXPECTED_ARCH="aarch64"
 # Check if the system is Ubuntu 22.04.5 LTS
-if [ "$(lsb_release -d | awk '{print $2}')" != "$EXPECTED_RELEASE" ]; then
+if [ "$(lsb_release -d | sed 's/Description:\s*//')" != "$EXPECTED_RELEASE" ]; then
     echo "This script is only supported on Ubuntu 22.04.5 LTS"
+    echo "Current release: $(lsb_release -d | awk '{print $2}')"
     exit 1
 fi
 # Check if the system is aarch64
 if [ "$(uname -m)" != "$EXPECTED_ARCH" ]; then
     echo "This script is only supported on aarch64"
+    echo "Current architecture: $(uname -m)"
     exit 1
 fi
 
@@ -31,6 +38,12 @@ fi
 if [ -z "$1" ] || [ -z "$2" ]; then
     echo "Usage: $0 <hostname> <mac_address>"
     exit 1
+fi
+
+# Idempotent set passwordless sudo for the amrl_user
+if [ ! -f /etc/sudoers.d/amrl_user ]; then
+    echo "amrl_user ALL=(ALL) NOPASSWD: ALL" | sudo tee /etc/sudoers.d/amrl_user
+    sudo chmod 0440 /etc/sudoers.d/amrl_user
 fi
 
 HOSTNAME="$1"
