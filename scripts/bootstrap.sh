@@ -108,3 +108,6 @@ fi
 
 # Set display to never turn off
 gsettings set org.gnome.desktop.session idle-delay 0
+
+# Add user to docker group
+usermod -aG docker amrl_user

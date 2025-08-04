@@ -100,6 +100,15 @@ ssh orin
 
 - Once the bootstrap script completes, it should be connected to the internet and you can click retry in the SDK Manager. Once it is done you can click "Finish and Exit" to complete the Linux Setup.
 
+- You can now SSH into the Jetson Orin from another networked computer. In order to add your SSH key to the Jetson Orin, run the following command on the host computer, replace `orin12` with the name of the Jetson Orin:
+
+```
+ssh-copy-id orin12
+```
+
+Then you can run `ssh orin12` to login to the Jetson Orin.
+
+
 ## Linux Dependencies
 
 - Install the linux dependencies.
