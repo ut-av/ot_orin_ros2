@@ -1,4 +1,8 @@
-# Host Machine Setup
+# Bringup
+
+This document describes the steps to bringup the Jetson Orin Nano from first firmware flashing to a complete Linux environment.
+
+## Host Machine Setup
 
 > Start by setting up the host machine to be able to flash the Jetson Orin Nano.
 
@@ -41,7 +45,7 @@ Host orin
 EOF
 ```
 
-# Flashing Orin Firmware
+## Flashing Orin Firmware
 
 - Connect a Jumper between FC_RED and GND.
 
@@ -74,7 +78,9 @@ sdkmanager &
 
 - Once the initial flash completes, the board will boot. Login to the desktop once the Orin has booted and let the SDK Manager install the necessary packages by clicking “Continue”.
 
-# Linux Setup
+- At this point, the SDK Manager may be complaining that there was an error, such as no internet connection. This is because the Jetson Orin is not connected to the internet. Run the Linux Setup next then hit continue after the machine is configured.
+
+## Linux Setup
 
 > Now we will set up the Linux environment on the Jetson Orin.
 
@@ -87,7 +93,13 @@ ssh orin
 
 > The first time you SSH into the Jetson Orin, you will be prompted to accept the SSH key and be required to enter the password "amrl_user". Subsequent logins should be automatic as we'll copy the ssh key to the Jetson Orin.
 
-- Run the bootstrap script.
+- Run the bootstrap script, be sure to replace "orin12" with the name of the Jetson Orin.
 ```
-./scripts/bootstrap.sh
+./scripts/remote_setup.sh orin12
 ```
+
+- Once the bootstrap script completes, it should be connected to the internet and you can click retry in the SDK Manager. Once it is done you can click "Finish and Exit" to complete the Linux Setup.
+
+## Linux Dependencies
+
+- Install the linux dependencies.

@@ -80,11 +80,27 @@ if [ "$(echo "$MAC_ADDRESS" | tr '[:upper:]' '[:lower:]')" != "$(echo "$CURRENT_
 fi
 # connect to the wireless network
 if [ -n "$WIRELESS_NETWORK" ]; then
+    # Check if connection profile already exists
+    if ! nmcli connection show "$WIRELESS_NETWORK" >/dev/null 2>&1; then
+        echo "Creating persistent connection profile for $WIRELESS_NETWORK"
+        # Create a persistent connection profile
+        nmcli connection add \
+            type wifi \
+            con-name "$WIRELESS_NETWORK" \
+            ifname "$WIRELESS_INTERFACE" \
+            ssid "$WIRELESS_NETWORK" \
+            wifi-sec.key-mgmt wpa-psk \
+            wifi-sec.psk "$WIRELESS_PASSWORD" \
+            connection.autoconnect yes
+    else
+        echo "Connection profile for $WIRELESS_NETWORK already exists"
+    fi
+    
     # Check if already connected to the target network
     CURRENT_NETWORK=$(nmcli -t -f NAME,TYPE,DEVICE connection show --active | grep "$WIRELESS_INTERFACE" | head -1 | cut -d: -f1)
     if [ "$CURRENT_NETWORK" != "$WIRELESS_NETWORK" ]; then
         echo "Connecting to wireless network $WIRELESS_NETWORK"
-        nmcli device wifi connect "$WIRELESS_NETWORK" password "$WIRELESS_PASSWORD"
+        nmcli connection up "$WIRELESS_NETWORK"
     else
         echo "Already connected to $WIRELESS_NETWORK"
     fi
