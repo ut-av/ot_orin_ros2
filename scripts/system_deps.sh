@@ -8,7 +8,6 @@ sudo apt-get install -y \
     git \
     libeigen3-dev \
     libflann-dev \
-    libvtk-dev \
     python3-dev \
     python3-pip \
     python3-setuptools \
@@ -19,5 +18,5 @@ sudo apt-get install -y \
     wget \
     curl \
     git \
-    top ntop \
+    htop \
     nvtop
