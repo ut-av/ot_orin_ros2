@@ -24,7 +24,7 @@ scp ./scripts/bootstrap.sh orin:/tmp/bootstrap/
 ssh orin "echo 'amrl_user' | sudo -S bash /tmp/bootstrap/bootstrap.sh '$HOSTNAME' '$MAC_ADDRESS'"
 
 # Get the wireless network adapter ip address and record it in the configurations/address.json file
-WIRELESS_IP=$(ssh orin "ip route get 8.8.8.8 | awk '{print \$7}' | head -1")
+WIRELESS_IP=$(ssh orin "ip addr show \$(ip link show | grep 'wl' | awk '{print \$2}' | cut -d ':' -f 1) | grep 'inet ' | awk '{print \$2}' | cut -d'/' -f1")
 echo "Wireless IP address: $WIRELESS_IP"
 
 # Update the address.json file with the IP address

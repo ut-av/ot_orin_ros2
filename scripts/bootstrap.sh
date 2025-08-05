@@ -66,24 +66,13 @@ if [ "$(echo "$MAC_ADDRESS" | tr '[:upper:]' '[:lower:]')" != "$(echo "$CURRENT_
     ip link set dev "$WIRELESS_INTERFACE" down
     ip link set dev "$WIRELESS_INTERFACE" address "$MAC_ADDRESS"
     ip link set dev "$WIRELESS_INTERFACE" up
-    # Persist MAC address using nmcli
-    # Find the connection name for the interface
-    CONN_NAME=$(nmcli -t -f NAME,DEVICE connection show --active | grep ":$WIRELESS_INTERFACE" | cut -d: -f1)
-    if [ -n "$CONN_NAME" ]; then
-        echo "Persisting MAC address for connection $CONN_NAME using nmcli"
-        nmcli connection modify "$CONN_NAME" ethernet.cloned-mac-address "$MAC_ADDRESS"
-        nmcli connection down "$CONN_NAME"
-        nmcli connection up "$CONN_NAME"
-    else
-        echo "Warning: Could not find active NetworkManager connection for $WIRELESS_INTERFACE. MAC address will not persist after reboot."
-    fi
 fi
 # connect to the wireless network
 if [ -n "$WIRELESS_NETWORK" ]; then
     # Check if connection profile already exists
     if ! nmcli connection show "$WIRELESS_NETWORK" >/dev/null 2>&1; then
         echo "Creating persistent connection profile for $WIRELESS_NETWORK"
-        # Create a persistent connection profile
+        # Create a persistent connection profile with MAC address
         nmcli connection add \
             type wifi \
             con-name "$WIRELESS_NETWORK" \
@@ -91,9 +80,13 @@ if [ -n "$WIRELESS_NETWORK" ]; then
             ssid "$WIRELESS_NETWORK" \
             wifi-sec.key-mgmt wpa-psk \
             wifi-sec.psk "$WIRELESS_PASSWORD" \
+            wifi.cloned-mac-address "$MAC_ADDRESS" \
             connection.autoconnect yes
     else
         echo "Connection profile for $WIRELESS_NETWORK already exists"
+        # Update existing connection with MAC address if needed
+        echo "Updating MAC address for existing connection profile"
+        nmcli connection modify "$WIRELESS_NETWORK" wifi.cloned-mac-address "$MAC_ADDRESS"
     fi
     
     # Check if already connected to the target network
