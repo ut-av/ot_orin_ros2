@@ -1,15 +1,19 @@
 #!/bin/bash
-
 # This script is used to set up the Jetson Orin remotely.
-
-# Copy the ssh key to the Jetson Orin.
-ssh-copy-id -i ~/.ssh/id_rsa.pub orin
 
 # Require a hostname argument
 if [ -z "$1" ]; then
     echo "Usage: $0 <hostname>"
     exit 1
 fi
+
+DISPLAY=:1
+
+# reset ssh key
+ssh-keygen -f "$HOME/.ssh/known_hosts" -R "192.168.55.1"
+
+# Copy the ssh key to the Jetson Orin.
+ sshpass -p "orin" ssh-copy-id -o StrictHostKeyChecking=accept-new -i ~/.ssh/id_rsa.pub orin
 
 HOSTNAME="$1"
 
@@ -21,7 +25,7 @@ ssh orin "mkdir -p /tmp/bootstrap"
 scp ./scripts/bootstrap.sh orin:/tmp/bootstrap/
 
 # Call the bootstrap script with sudo on the Orin
-ssh orin "echo 'amrl_user' | sudo -S bash /tmp/bootstrap/bootstrap.sh '$HOSTNAME' '$MAC_ADDRESS'"
+ssh orin "echo 'orin' | sudo -S bash /tmp/bootstrap/bootstrap.sh '$HOSTNAME' '$MAC_ADDRESS'"
 
 # Get the wireless network adapter ip address and record it in the configurations/address.json file
 WIRELESS_IP=$(ssh orin "ip addr show \$(ip link show | grep 'wl' | awk '{print \$2}' | cut -d ':' -f 1) | grep 'inet ' | awk '{print \$2}' | cut -d'/' -f1")

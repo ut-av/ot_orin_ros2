@@ -40,10 +40,10 @@ if [ -z "$1" ] || [ -z "$2" ]; then
     exit 1
 fi
 
-# Idempotent set passwordless sudo for the amrl_user
-if [ ! -f /etc/sudoers.d/amrl_user ]; then
-    echo "amrl_user ALL=(ALL) NOPASSWD: ALL" | sudo tee /etc/sudoers.d/amrl_user
-    sudo chmod 0440 /etc/sudoers.d/amrl_user
+# Idempotent set passwordless sudo for the orin
+if [ ! -f /etc/sudoers.d/orin ]; then
+    echo "orin ALL=(ALL) NOPASSWD: ALL" | sudo tee /etc/sudoers.d/orin
+    sudo chmod 0440 /etc/sudoers.d/orin
 fi
 
 HOSTNAME="$1"
@@ -103,4 +103,4 @@ fi
 gsettings set org.gnome.desktop.session idle-delay 0
 
 # Add user to docker group
-usermod -aG docker amrl_user
+usermod -aG docker orin
