@@ -27,6 +27,9 @@ scp ./scripts/bootstrap.sh orin:/tmp/bootstrap/
 # Call the bootstrap script with sudo on the Orin
 ssh orin "echo 'orin' | sudo -S bash /tmp/bootstrap/bootstrap.sh '$HOSTNAME' '$MAC_ADDRESS'"
 
+# Wait a few seconds for device to obtain an IP
+sleep 5
+
 # Get the wireless network adapter ip address and record it in the configurations/address.json file
 WIRELESS_IP=$(ssh orin "ip addr show \$(ip link show | grep 'wl' | awk '{print \$2}' | cut -d ':' -f 1) | grep 'inet ' | awk '{print \$2}' | cut -d'/' -f1")
 echo "Wireless IP address: $WIRELESS_IP"

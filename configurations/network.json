@@ -1,5 +1,17 @@
 {
   "devices": {
+    "orin01": {
+      "mac_address": "00:04:4B:C7:74:44"
+    },
+    "orin02": {
+      "mac_address": "00:04:4B:C7:65:53"
+    },
+    "orin03": {
+      "mac_address": "00:04:4B:C7:32:6B"
+    },
+    "orin04": {
+      "mac_address": "00:04:4B:C7:71:29"
+    },
     "orin12": {
       "mac_address": "00:04:4B:DE:18:CA"
     }
