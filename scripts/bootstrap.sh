@@ -249,6 +249,9 @@ if [ -f "$CUSTOM_CONF" ]; then
     fi
 fi
 
+# Disable Screen Lock and password on resume... doesnt work. Must set manually
+#sudo su - $USER -c "DISPLAY=:0 gsettings set org.gnome.desktop.session idle-delay 0 && gsettings set org.gnome.desktop.screensaver lock-enabled false"
+
 # Replace the file only if content differs (keeps operation idempotent)
 if [ -f "$CUSTOM_CONF" ] && sudo cmp -s "$NEW_CONTENT" "$CUSTOM_CONF"; then
     echo "$CUSTOM_CONF already up-to-date"

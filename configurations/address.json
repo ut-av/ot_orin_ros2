@@ -8,6 +8,9 @@
     },
     "orin02": {
       "wireless_network_ip": "10.159.67.132"
+    },
+    "orin03": {
+      "wireless_network_ip": ""
     }
   }
 }

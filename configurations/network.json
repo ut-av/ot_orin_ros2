@@ -12,8 +12,32 @@
     "orin04": {
       "mac_address": "00:04:4B:C7:71:29"
     },
+    "orin05": {
+      "mac_address": "00:04:4B:C7:39:04"
+    },
+    "orin07": {
+      "mac_address": "00:04:4B:DD:74:87"
+    },
+    "orin08": {
+      "mac_address": "00:04:4B:C7:38:3E"
+    },
+    "orin09": {
+      "mac_address": "00:04:4B:C7:37:3F"
+    },
+    "orin10": {
+      "mac_address": "00:04:4B:C7:42:E2"
+    },
+    "orin11": {
+      "mac_address": "00:04:4B:DD:8B:58"
+    },
     "orin12": {
       "mac_address": "00:04:4B:DE:18:CA"
+    },
+    "orin13": {
+      "mac_address": "00:04:4B:DD:53:15"
+    },
+    "orin14": {
+      "mac_address": "00:04:4B:C7:66:FA"
     }
   }
 }
