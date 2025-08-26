@@ -1,5 +1,8 @@
-# must be run manually
-export DISPLAY=:0
+#!/bin/bash
+
+set -e
+set -x
+
 # Disable screen lock
 gsettings set org.gnome.desktop.session idle-delay 0
 gsettings set org.gnome.desktop.screensaver lock-enabled false

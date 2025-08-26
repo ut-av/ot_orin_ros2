@@ -4,10 +4,10 @@
       "wireless_network_ip": "10.159.65.198"
     },
     "orin01": {
-      "wireless_network_ip": ""
+      "wireless_network_ip": "10.159.66.226"
     },
     "orin02": {
-      "wireless_network_ip": "10.159.67.132"
+      "wireless_network_ip": "10.159.65.141"
     },
     "orin03": {
       "wireless_network_ip": "10.159.64.97"
