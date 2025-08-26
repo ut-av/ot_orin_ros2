@@ -20,4 +20,4 @@ sudo apt-get install -y \
     curl \
     git \
     htop \
-    nvtop
+    conky \

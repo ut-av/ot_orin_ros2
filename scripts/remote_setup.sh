@@ -23,6 +23,8 @@ MAC_ADDRESS=$(jq -r ".devices.\"$HOSTNAME\".mac_address" configurations/network.
 # Copy just the bootstrap script to a temporary directory on the Orin
 ssh orin "mkdir -p /tmp/bootstrap"
 scp ./scripts/bootstrap.sh orin:/tmp/bootstrap/
+scp ./scripts/system_deps.sh orin:/tmp/bootstrap/
+scp ./scripts/gsettings.sh orin:/tmp/bootstrap/
 
 # Call the bootstrap script with sudo on the Orin
 ssh orin "echo 'orin' | sudo -S bash /tmp/bootstrap/bootstrap.sh '$HOSTNAME' '$MAC_ADDRESS'"

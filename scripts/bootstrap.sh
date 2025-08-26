@@ -8,8 +8,9 @@ set -x
 # It is designed to be run on a fresh install of Ubuntu 22.04.5 LTS on NVIDIA Jetson Orin.
 # It should not depend on any other files as it will be copied to the Jetson Orin via the command line and run there.
 
+THISDIR=$(dirname "$0")
 USER=orin
-export DISPLAY=:1
+export DISPLAY=:0
 
 # Wireless network and password
 WIRELESS_NETWORK="utexas-iot"
@@ -43,10 +44,13 @@ if [ -z "$1" ] || [ -z "$2" ]; then
     exit 1
 fi
 
+# install dependencies
+${THISDIR}/system_deps.sh
+
 # Idempotent set passwordless sudo for the orin
 if [ ! -f /etc/sudoers.d/orin ]; then
-    echo "orin ALL=(ALL) NOPASSWD: ALL" | sudo tee /etc/sudoers.d/orin
-    sudo chmod 0440 /etc/sudoers.d/orin
+    echo "orin ALL=(ALL) NOPASSWD: ALL" | tee /etc/sudoers.d/orin
+    chmod 0440 /etc/sudoers.d/orin
 fi
 
 HOSTNAME="$1"
@@ -109,106 +113,83 @@ if [ -n "$WIRELESS_NETWORK" ]; then
     fi
 fi
 
-# System-wide dconf defaults path
-DCONF_DIR="/etc/dconf/db/local.d"
-DCONF_FILE="$DCONF_DIR/00-mysettings"
+# Write the config ~/.config/conky/conky.conf
+echo "Creating Conky config directory"
+# Create configs as $USER
+sudo -u "$USER" mkdir -p /home/${USER}/.config/conky
+sudo -u "$USER" cat > /home/${USER}/.config/conky/conky.conf <<'EOF'
+conky.config = {
+    update_interval = 1,
+    total_run_times = 0,
+    double_buffer = true,
+    own_window = true,
+    own_window_type = 'desktop',
+    own_window_transparent = false,
+    own_window_hints = 'undecorated,below,sticky,skip_taskbar,skip_pager',
+    own_window_title = 'Conky',
+    alignment = 'top_left',
+    gap_x = 80,
+    gap_y = 50,
+    minimum_width = 300, minimum_height = 200,
+    maximum_width = 300,
+    draw_shades = false,
+    draw_outline = false,
+    draw_borders = false,
+    draw_graph_borders = false,
+    default_color = 'white',
+    default_outline_color = 'black',
+    default_shade_color = 'black',
+    use_xft = true,
+    xftalpha = 0.8,
+    font = 'Ubuntu Mono:size=18',
+    override_utf8_locale = true,
+    use_spacer = 'none',
+}
 
-# Ensure the directory exists
-if [ ! -d "$DCONF_DIR" ]; then
-    echo "Creating $DCONF_DIR"
-    mkdir -p "$DCONF_DIR"
-fi
+conky.text = [[
+${color grey}Hostname: ${color white}${nodename}
+${color grey}IP Address: ${color white}${addr wlP1p1s0}
 
-# Generate a hostname-specific background image and place it in the user's Pictures
-# directory, then point the system dconf default to that file.
-BG_DIR="/home/$USER/Pictures"
-BG_FILENAME="${HOSTNAME}_background.png"
-BG_PATH="$BG_DIR/$BG_FILENAME"
-BG_URI="file://$BG_PATH"
+${color grey}CPU: ${color white}${cpu}%
+${cpubar 6,180}${color}
+${cpugraph 40,180 000000 ff0000}
 
-mkdir -p "$BG_DIR"
-chown "$USER:$USER" "$BG_DIR" || true
-
-# Ensure Pillow is available. Try importing; if missing, attempt to install the
-# distro package (python3-pil) so the embedded generator can run.
-if command -v python3 >/dev/null 2>&1; then
-    python3 - <<'PY' 2>/dev/null
-try:
-    from PIL import Image
-except Exception:
-    raise SystemExit(1)
-print('OK')
-PY
-    PIL_OK=$?
-else
-    PIL_OK=1
-fi
-
-if [ "$PIL_OK" -ne 0 ]; then
-    echo "Pillow not found - attempting to install python3-pil"
-    apt-get update && apt-get install -y python3-pil || echo "Failed to install python3-pil"
-fi
-
-# Generate the image using a small embedded Python snippet if Pillow is available.
-if python3 - <<'PY' 2>/dev/null
-try:
-    from PIL import Image
-except Exception:
-    raise SystemExit(1)
-print('OK')
-PY
-then
-    echo "Generating background image at $BG_PATH"
-    python3 - "$HOSTNAME" "$BG_PATH" <<'PYCODE'
-import sys
-from PIL import Image, ImageDraw, ImageFont
-
-text = sys.argv[1]
-out_path = sys.argv[2]
-width, height = 800, 400
-image = Image.new('RGB', (width, height), color='white')
-draw = ImageDraw.Draw(image)
-try:
-    font = ImageFont.truetype("arial.ttf", 40)
-except Exception:
-    font = ImageFont.load_default()
-try:
-    bbox = draw.textbbox((0, 0), text, font=font)
-    text_width = bbox[2] - bbox[0]
-    text_height = bbox[3] - bbox[1]
-except Exception:
-    text_width, text_height = draw.textsize(text, font=font)
-x = (width - text_width) // 2
-y = (height - text_height) // 2
-draw.text((x, y), text, fill='black', font=font)
-image.save(out_path)
-print(f"Saved {out_path}")
-PYCODE
-    chown "$USER:$USER" "$BG_PATH" || true
-    chmod 644 "$BG_PATH" || true
-else
-    echo "Pillow not available; skipping background generation"
-fi
-
-# Write system-wide defaults (use the generated path if present)
-echo "Writing defaults to $DCONF_FILE"
-cat > "$DCONF_FILE" <<EOF
-[org/gnome/desktop/session]
-# Never turn off display automatically
-idle-delay=uint32 0
-
-[org/gnome/desktop/lockdown]
-# Disable lock screen
-disable-lock-screen=true
-
-[org/gnome/desktop/background]
-# Background image (set to an absolute path accessible to all users)
-picture-uri='$BG_URI'
+${color grey}RAM: ${color white}${mem} / ${memmax}
+${membar 6,180}${color}
+${memgraph 40,180 000000 00ff00}
+]]
 EOF
 
-# Update dconf database
-echo "Updating dconf database..."
-dconf update
+# Start Conky on boot via ~/.config/autostart/conky.desktop
+sudo -u "$USER" mkdir -p /home/${USER}/.config/autostart
+sudo -u "$USER" cat > /home/${USER}/.config/autostart/conky.desktop <<EOF
+[Desktop Entry]
+Type=Application
+Exec=sh -c "sleep 10 && /usr/bin/conky"
+Hidden=false
+NoDisplay=false
+X-GNOME-Autostart-enabled=true
+Name=Conky
+EOF
+
+# Create a shutdown shortcut for the sidebar
+sudo -u "$USER" mkdir -p /home/${USER}/.local/share/applications/
+sudo -u "$USER" cat > /home/${USER}/.local/share/applications/shutdown.desktop <<EOF
+[Desktop Entry]
+Name=Shutdown
+Exec=gnome-session-quit --power-off
+Comment=Shutdown the computer
+Terminal=false
+Type=Application
+Icon=system-shutdown
+EOF
+
+# run the gsettings commands as the $USER to disable screen lock, set black background, set favorites, and add desktop shortcuts
+sudo -u "$USER" "$THISDIR/gsettings.sh"
+
+
+# Install jetson-stats
+pip3 install -U jetson-stats
 
 # Overwrite /etc/gdm3/custom.conf with a known, idempotent content
 CUSTOM_CONF="/etc/gdm3/custom.conf"
@@ -243,21 +224,19 @@ EOF
 if [ -f "$CUSTOM_CONF" ]; then
     if [ ! -f "$CUSTOM_CONF.bak" ]; then
         echo "Backing up $CUSTOM_CONF to $CUSTOM_CONF.bak..."
-        sudo cp "$CUSTOM_CONF" "$CUSTOM_CONF.bak"
+        cp "$CUSTOM_CONF" "$CUSTOM_CONF.bak"
     else
         echo "Backup $CUSTOM_CONF.bak already exists"
     fi
 fi
 
-# Disable Screen Lock and password on resume... doesnt work. Must set manually
-#sudo su - $USER -c "DISPLAY=:0 gsettings set org.gnome.desktop.session idle-delay 0 && gsettings set org.gnome.desktop.screensaver lock-enabled false"
 
 # Replace the file only if content differs (keeps operation idempotent)
 if [ -f "$CUSTOM_CONF" ] && sudo cmp -s "$NEW_CONTENT" "$CUSTOM_CONF"; then
     echo "$CUSTOM_CONF already up-to-date"
     rm -f "$NEW_CONTENT"
 else
-    sudo mv "$NEW_CONTENT" "$CUSTOM_CONF" && echo "Wrote $CUSTOM_CONF"
+    mv "$NEW_CONTENT" "$CUSTOM_CONF" && echo "Wrote $CUSTOM_CONF"
 fi
 
 
