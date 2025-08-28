@@ -44,8 +44,8 @@ if [ -z "$1" ] || [ -z "$2" ]; then
     exit 1
 fi
 
-# install dependencies
-${THISDIR}/system_deps.sh
+# install dependencies, will fail the first run without internet
+${THISDIR}/system_deps.sh || true
 
 # Idempotent set passwordless sudo for the orin
 if [ ! -f /etc/sudoers.d/orin ]; then

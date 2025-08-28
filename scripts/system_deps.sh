@@ -1,5 +1,8 @@
 #!/bin/bash
 
+# update time
+systemctl restart systemd-timesyncd.service
+
 # Install the linux dependencies.
 sudo apt-get update
 sudo apt-get install -y \
