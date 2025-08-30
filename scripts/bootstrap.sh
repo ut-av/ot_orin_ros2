@@ -187,6 +187,103 @@ EOF
 # run the gsettings commands as the $USER to disable screen lock, set black background, set favorites, and add desktop shortcuts
 sudo -u "$USER" "$THISDIR/gsettings.sh"
 
+# Flip landscape display and set touch correctly
+cat > $HOME/.xprofile <<EOF
+#!/bin/sh
+sleep 5
+xrandr --output DP-1 --rotate inverted
+xinput set-prop "ILITEK ILITEK-TP" "Coordinate Transformation Matrix" -1 0 1  0 -1 1  0 0 1
+EOF
+chmod +x $HOME/.xprofile
+
+# Build and Install Wireguard (idempotent)
+if lsmod | grep -q '^wireguard\b'; then
+    echo "wireguard kernel module already loaded; skipping build/install"
+else
+    # If the module is already installed on the system (but not loaded), load it.
+    if modinfo wireguard >/dev/null 2>&1; then
+        echo "wireguard module already installed; loading module"
+        modprobe wireguard || true
+    else
+        cd
+        TARGET_DIR="$HOME/wireguard-linux-compat"
+        if [ -d "$TARGET_DIR" ]; then
+            echo "Removing existing $TARGET_DIR"
+            rm -rf "$TARGET_DIR"
+        fi
+        git clone https://github.com/MrVasquez96/wireguard-linux-compat.git
+        cd "$TARGET_DIR"
+        make -C src -j$(nproc)
+        make -C src install
+        cd
+        rm -rf wireguard-linux-compat
+    fi
+fi
+
+# Build and Install Wireguard tools (idempotent)
+if command -v wg >/dev/null 2>&1 && command -v wg-quick >/dev/null 2>&1; then
+    echo "wireguard-tools already installed; skipping build/install"
+else
+    cd
+    TARGET_DIR="$HOME/wireguard-tools"
+    if [ -d "$TARGET_DIR" ]; then
+        echo "Removing existing $TARGET_DIR"
+        rm -rf "$TARGET_DIR"
+    fi
+    git clone https://git.zx2c4.com/wireguard-tools
+    cd "$TARGET_DIR/src"
+    make
+    make install
+    cd
+    rm -rf wireguard-tools
+fi
+
+# Setup wireguard (idempotent)
+ORIN_ID=$(echo "$HOSTNAME" | grep -o '[0-9]*$')
+WG_IP_ADDRESS=10.1.0.1${ORIN_ID}/24
+WG_ROOT=/etc/wireguard
+mkdir -p "$WG_ROOT"
+
+if [ -f "$WG_ROOT/wg0.conf" ] && [ -f "$WG_ROOT/wg-private.key" ] && [ -f "$WG_ROOT/wg-public.key" ]; then
+    echo "Wireguard config and keys already exist; skipping generation"
+else
+    cd "$WG_ROOT"
+    wg genkey | tee wg-private.key | wg pubkey > wg-public.key
+
+    cat > "$WG_ROOT/wg0.conf" <<EOF
+[Interface]
+Address = $WG_IP_ADDRESS
+PrivateKey = $(cat $WG_ROOT/wg-private.key)
+
+[Peer]
+PublicKey = AANZBeRHBxUGO1W6Flq63ThnlJlxT93XNuGtqiwPz1w=
+AllowedIPs = 10.0.0.0/24,10.1.0.0/16,10.2.0.0/16,10.3.0.0/16 # routes all traffic from 10.0.0.[0-255] and 10.[1-3].[0-255].[0-255].
+# Use DNS host lookups for regular clients:
+Endpoint = robofleet.csres.utexas.edu:51820
+# Use the following line instead of the above on robots, to bypass host lookups:
+# Endpoint = 128.83.143.97:51820
+PersistentKeepalive = 10
+EOF
+fi
+
+# Ensure the service is enabled and started (idempotent)
+if systemctl is-enabled --quiet wg-quick@wg0; then
+    echo "wg-quick@wg0 already enabled"
+else
+    systemctl enable wg-quick@wg0
+fi
+
+if systemctl is-active --quiet wg-quick@wg0; then
+    systemctl restart wg-quick@wg0
+else
+    systemctl start wg-quick@wg0
+fi
+
+echo "========================================"
+echo "Register the wireguard peer with the following information:"
+echo "          IP: $WG_IP_ADDRESS"
+echo "  Public Key: $(cat $WG_ROOT/wg-public.key)"
+echo "========================================"
 
 # Install jetson-stats
 pip3 install -U jetson-stats

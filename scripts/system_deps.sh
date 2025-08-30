@@ -24,3 +24,6 @@ sudo apt-get install -y \
     git \
     htop \
     conky
+
+# Wireguard build deps
+sudo apt-get install -y libmnl-dev pkg-config libmnl-dev libelf-dev
