@@ -13,3 +13,6 @@ gsettings set org.gnome.desktop.background primary-color '#000000'
 # Set favorites
 gsettings set org.gnome.shell favorite-apps "['org.gnome.Nautilus.desktop', 'org.gnome.Termin
 al.desktop', 'shutdown.desktop']"
+
+# Setup tmux as the orin user
+echo 'set -g mouse on' > /home/orin/.tmux.conf

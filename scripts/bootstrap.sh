@@ -188,13 +188,15 @@ EOF
 sudo -u "$USER" "$THISDIR/gsettings.sh"
 
 # Flip landscape display and set touch correctly
-cat > $HOME/.xprofile <<EOF
-#!/bin/sh
-sleep 5
-xrandr --output DP-1 --rotate inverted
-xinput set-prop "ILITEK ILITEK-TP" "Coordinate Transformation Matrix" -1 0 1  0 -1 1  0 0 1
+sudo -u "$USER" mkdir -p /home/${USER}/.config/autostart
+sudo -u "$USER" cat > /home/${USER}/.config/autostart/rotate-display.desktop <<EOF
+[Desktop Entry]
+Type=Application
+Exec=bash -c 'xrandr --output DP-1 --rotate inverted; xinput set-prop "ILITEK ILITEK-TP" "Coordinate Transformation Matrix" -1 0 1 0 -1 1 0 0 1'
+Hidden=false
+X-GNOME-Autostart-enabled=true
+Name=Rotate Display
 EOF
-chmod +x $HOME/.xprofile
 
 # Build and Install Wireguard (idempotent)
 if lsmod | grep -q '^wireguard\b'; then
@@ -287,6 +289,14 @@ echo "========================================"
 
 # Install jetson-stats
 pip3 install -U jetson-stats
+
+# Enable MAXN_SUPER mode by editing /etc/nvpmodel.conf setting < PM_CONFIG DEFAULT=0 >
+# backup /etc/nvpmodel.conf if there is not already a backup
+if [ ! -f /etc/nvpmodel.conf.bak ]; then
+    cp /etc/nvpmodel.conf /etc/nvpmodel.conf.bak
+fi
+# Update the configuration
+sed -i 's/PM_CONFIG DEFAULT=1/PM_CONFIG DEFAULT=0/' /etc/nvpmodel.conf
 
 # Overwrite /etc/gdm3/custom.conf with a known, idempotent content
 CUSTOM_CONF="/etc/gdm3/custom.conf"
