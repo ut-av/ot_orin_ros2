@@ -53,6 +53,17 @@ if [ ! -f /etc/sudoers.d/orin ]; then
     chmod 0440 /etc/sudoers.d/orin
 fi
 
+# Set the wired ethernet eno1 to the static ip 192.168.0.1 to connect with teh hokuyo which has ip 192.168.0.10
+cat > /etc/netplan/01-netcfg.yaml <<EOF
+network:
+    version: 2
+    ethernets:
+        eno1:
+            dhcp4: no
+            addresses: [192.168.0.1/24]
+EOF
+netplan apply
+
 HOSTNAME="$1"
 MAC_ADDRESS="$2"
 
@@ -296,7 +307,7 @@ if [ ! -f /etc/nvpmodel.conf.bak ]; then
     cp /etc/nvpmodel.conf /etc/nvpmodel.conf.bak
 fi
 # Update the configuration
-sed -i 's/PM_CONFIG DEFAULT=1/PM_CONFIG DEFAULT=0/' /etc/nvpmodel.conf
+sed -i 's/PM_CONFIG DEFAULT=1/PM_CONFIG DEFAULT=2/' /etc/nvpmodel.conf
 
 # Overwrite /etc/gdm3/custom.conf with a known, idempotent content
 CUSTOM_CONF="/etc/gdm3/custom.conf"

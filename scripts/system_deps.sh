@@ -23,7 +23,9 @@ sudo apt-get install -y \
     curl \
     git \
     htop \
-    conky
+    conky \
+    tmuxinator \
+    netplan.io
 
 # Wireguard build deps
 sudo apt-get install -y libmnl-dev pkg-config libmnl-dev libelf-dev
