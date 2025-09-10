@@ -54,6 +54,7 @@ if [ ! -f /etc/sudoers.d/orin ]; then
 fi
 
 # Set the wired ethernet eno1 to the static ip 192.168.0.1 to connect with teh hokuyo which has ip 192.168.0.10
+mkdir -p /etc/netplan
 cat > /etc/netplan/01-netcfg.yaml <<EOF
 network:
     version: 2

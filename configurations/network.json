@@ -15,6 +15,9 @@
     "orin05": {
       "mac_address": "00:04:4B:C7:39:04"
     },
+    "orin06": {
+      "mac_address": "00:04:4B:C7:38:0B"
+    },
     "orin07": {
       "mac_address": "00:04:4B:DD:74:87"
     },
