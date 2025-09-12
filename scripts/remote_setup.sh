@@ -40,7 +40,7 @@ echo "Wireless IP address: $WIRELESS_IP"
 jq ".devices.\"$HOSTNAME\".wireless_network_ip = \"$WIRELESS_IP\"" configurations/address.json > configurations/address.json.tmp && mv configurations/address.json.tmp configurations/address.json
 
 # Remove the temporary directory on the Orin
-ssh orin "rm -rf /tmp/bootstrap"
+#ssh orin "rm -rf /tmp/bootstrap"
 
 
 
