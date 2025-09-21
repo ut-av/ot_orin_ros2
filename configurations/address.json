@@ -29,6 +29,9 @@
     },
     "orin09": {
       "wireless_network_ip": "10.159.65.28"
+    },
+    "orin10": {
+      "wireless_network_ip": ""
     }
   }
 }

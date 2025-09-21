@@ -25,6 +25,7 @@ ssh orin "mkdir -p /tmp/bootstrap"
 scp ./scripts/bootstrap.sh orin:/tmp/bootstrap/
 scp ./scripts/system_deps.sh orin:/tmp/bootstrap/
 scp ./scripts/gsettings.sh orin:/tmp/bootstrap/
+scp ./scripts/install_set_time.sh orin:/tmp/bootstrap/
 
 # Call the bootstrap script with sudo on the Orin
 ssh orin "echo 'orin' | sudo -S bash /tmp/bootstrap/bootstrap.sh '$HOSTNAME' '$MAC_ADDRESS'"
