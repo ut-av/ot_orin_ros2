@@ -44,6 +44,12 @@ if [ -z "$1" ] || [ -z "$2" ]; then
     exit 1
 fi
 
+# reset the time using wget and google.com
+date -s "$(wget -qSO- --max-redirect=0 google.com 2>&1 | grep Date: | cut -d' ' -f5-8)Z"
+
+# update all dependencies and install required packages
+apt update && apt upgrade -y
+
 # install dependencies, will fail the first run without internet
 ${THISDIR}/system_deps.sh || true
 
@@ -159,8 +165,9 @@ conky.config = {
 }
 
 conky.text = [[
-${color grey}Hostname: ${color white}${nodename}
-${color grey}IP Address: ${color white}${addr wlP1p1s0}
+${color grey}${color white}${nodename}
+${color grey}WiFi IP: ${color white}${addr wlP1p1s0}
+${color grey}  WG IP: ${color white}${addr wg0}
 
 ${color grey}CPU: ${color white}${cpu}%
 ${cpubar 6,180}${color}
@@ -300,7 +307,11 @@ echo "  Public Key: $(cat $WG_ROOT/wg-public.key)"
 echo "========================================"
 
 # Install jetson-stats
-pip3 install -U jetson-stats
+if [ command -v jtop >/dev/null 2>&1 ]; then
+    echo "jetson-stats already installed; skipping"
+else
+    apt-get install -y python3-pip
+fi
 
 # Enable MAXN_SUPER mode by editing /etc/nvpmodel.conf setting < PM_CONFIG DEFAULT=0 >
 # backup /etc/nvpmodel.conf if there is not already a backup
