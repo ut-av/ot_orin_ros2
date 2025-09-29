@@ -196,11 +196,24 @@ sudo -u "$USER" mkdir -p /home/${USER}/.local/share/applications/
 sudo -u "$USER" cat > /home/${USER}/.local/share/applications/shutdown.desktop <<EOF
 [Desktop Entry]
 Name=Shutdown
-Exec=gnome-session-quit --power-off
+Exec=bash -c 'if zenity --question --text="Are you sure you want to shutdown the computer?" --title="Confirm Shutdown" --width=300; then systemctl poweroff; fi'
 Comment=Shutdown the computer
 Terminal=false
 Type=Application
 Icon=system-shutdown
+EOF
+
+# Create a sidebar shortcut for launch the gui app within the container
+# The command is cd ~/roboracer_ws && ./container cmd 'ros2 run ut_automata gui'
+sudo -u "$USER" mkdir -p /home/${USER}/.local/share/applications/
+sudo -u "$USER" cat > /home/${USER}/.local/share/applications/car.desktop <<EOF
+[Desktop Entry]
+Name=UT Automata GUI
+Exec=bash -c 'cd /home/orin/roboracer_ws && ./container cmd "ros2 run ut_automata gui"'
+Comment=Launch the UT Automata GUI
+Terminal=false
+Type=Application
+Icon=display-projector
 EOF
 
 # run the gsettings commands as the $USER to disable screen lock, set black background, set favorites, and add desktop shortcuts
@@ -369,10 +382,42 @@ else
     mv "$NEW_CONTENT" "$CUSTOM_CONF" && echo "Wrote $CUSTOM_CONF"
 fi
 
+# Disable DNS for openssh to make the boot time faster
+if [ -f /etc/ssh/sshd_config ]; then
+    if grep -q "^UseDNS no" /etc/ssh/sshd_config; then
+        echo "UseDNS already set to no in /etc/ssh/sshd_config"
+    elif grep -q "^#.*UseDNS" /etc/ssh/sshd_config; then
+        echo "Uncommenting and setting UseDNS no in /etc/ssh/sshd_config"
+        cp /etc/ssh/sshd_config /etc/ssh/sshd_config.bak
+        sed -i 's/^#.*UseDNS.*/UseDNS no/' /etc/ssh/sshd_config
+        systemctl restart sshd
+    else
+        echo "Setting UseDNS no in /etc/ssh/sshd_config"
+        cp /etc/ssh/sshd_config /etc/ssh/sshd_config.bak
+        echo "UseDNS no" >> /etc/ssh/sshd_config
+        systemctl restart sshd
+    fi
+else
+    echo "/etc/ssh/sshd_config not found"
+fi
 
 # Add user to docker group if not already a member
 if id -nG "$USER" | grep -qw docker; then
     echo "User $USER is already in docker group"
 else
     usermod -aG docker "$USER" && echo "Added $USER to docker group"
+fi
+
+# Add user to i2c group if not already a member
+if id -nG "$USER" | grep -qw i2c; then
+    echo "User $USER is already in i2c group"
+else
+    usermod -aG i2c "$USER" && echo "Added $USER to i2c group"
+fi
+
+# Add user to dialout group if not already a member
+if id -nG "$USER" | grep -qw dialout; then
+    echo "User $USER is already in dialout group"
+else
+    usermod -aG dialout "$USER" && echo "Added $USER to dialout group"
 fi
