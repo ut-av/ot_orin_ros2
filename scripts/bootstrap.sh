@@ -273,8 +273,24 @@ else
 fi
 
 # Setup wireguard (idempotent)
-ORIN_ID=$(echo "$HOSTNAME" | grep -o '[0-9]*$')
-WG_IP_ADDRESS=10.1.0.1${ORIN_ID}/24
+DEVICE_ID=$(echo "$HOSTNAME" | grep -o '[0-9]*$')
+# Handle empty device ID (no numbers found)
+if [ -z "$DEVICE_ID" ]; then
+    echo "Warning: No numeric ID found in hostname '$HOSTNAME', using 00"
+    DEVICE_ID="00"
+fi
+
+if [[ "$HOSTNAME" =~ ^orin[0-9]+$ ]]; then
+    # orinXX -> 10.1.0.10XX (concatenate 10 + device ID)
+    WG_IP_ADDRESS=10.1.0.10${DEVICE_ID}/24
+elif [[ "$HOSTNAME" =~ ^at[0-9]+$ ]]; then
+    # atXX -> 10.1.0.6X (starting at 60 for at01, 61 for at02, etc.)
+    ALPHA_IP=$((59 + 10#${DEVICE_ID}))
+    WG_IP_ADDRESS=10.1.0.${ALPHA_IP}/24
+else
+    # Fallback to original behavior for unknown patterns
+    WG_IP_ADDRESS=10.1.0.1${DEVICE_ID}/24
+fi
 WG_ROOT=/etc/wireguard
 mkdir -p "$WG_ROOT"
 
