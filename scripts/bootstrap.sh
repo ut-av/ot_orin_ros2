@@ -59,7 +59,7 @@ if [ ! -f /etc/sudoers.d/orin ]; then
     chmod 0440 /etc/sudoers.d/orin
 fi
 
-# Set the wired ethernet eno1 to the static ip 192.168.0.1 to connect with teh hokuyo which has ip 192.168.0.10
+# Set the wired ethernet eno1 to the static ip 192.168.0.1 to connect with the hokuyo which has ip 192.168.0.10
 mkdir -p /etc/netplan
 cat > /etc/netplan/01-netcfg.yaml <<EOF
 network:
@@ -67,8 +67,14 @@ network:
     ethernets:
         eno1:
             dhcp4: no
-            addresses: [192.168.0.1/24]
+            addresses: 
+                - 192.168.0.1/32
+            routes:
+                - to: 192.168.0.10/32
+                  via: 0.0.0.0
 EOF
+sudo chown root:root /etc/netplan/01-netcfg.yaml
+sudo chmod 600 /etc/netplan/01-netcfg.yaml
 netplan apply
 
 HOSTNAME="$1"
@@ -248,7 +254,7 @@ else
         git clone https://github.com/MrVasquez96/wireguard-linux-compat.git
         cd "$TARGET_DIR"
         make -C src -j$(nproc)
-        make -C src install
+        sudo make -C src install
         cd
         rm -rf wireguard-linux-compat
     fi
@@ -267,7 +273,7 @@ else
     git clone https://git.zx2c4.com/wireguard-tools
     cd "$TARGET_DIR/src"
     make
-    make install
+    sudo make install
     cd
     rm -rf wireguard-tools
 fi
@@ -280,16 +286,16 @@ if [ -z "$DEVICE_ID" ]; then
     DEVICE_ID="00"
 fi
 
+WG_IP_ADDRESS=""
 if [[ "$HOSTNAME" =~ ^orin[0-9]+$ ]]; then
     # orinXX -> 10.1.0.10XX (concatenate 10 + device ID)
-    WG_IP_ADDRESS=10.1.0.10${DEVICE_ID}/24
+    WG_IP_ADDRESS=10.1.0.1${DEVICE_ID}/24
 elif [[ "$HOSTNAME" =~ ^at[0-9]+$ ]]; then
     # atXX -> 10.1.0.6X (starting at 60 for at01, 61 for at02, etc.)
     ALPHA_IP=$((59 + 10#${DEVICE_ID}))
     WG_IP_ADDRESS=10.1.0.${ALPHA_IP}/24
 else
-    # Fallback to original behavior for unknown patterns
-    WG_IP_ADDRESS=10.1.0.1${DEVICE_ID}/24
+    echo "Hostname $HOSTNAME does not match expected patterns; WG IP is unset"
 fi
 WG_ROOT=/etc/wireguard
 mkdir -p "$WG_ROOT"

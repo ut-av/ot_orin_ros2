@@ -3,26 +3,32 @@
 
 # Require a hostname argument
 if [ -z "$1" ]; then
-    echo "Usage: $0 <hostname>"
+    echo "Usage: $0 [hostname] <ssh_target> <ssh_user>"
     exit 1
 fi
 
+HOSTNAME="$1"
 # Optional ssh target
 SSH_TARGET=${2:-"orin"}
 # Optional ssh user
 SSH_USER=${3:-"orin"}
 
+echo "Setting up remote Jetson Orin at $SSH_TARGET with user $SSH_USER"
+
 DISPLAY=:1
 
 # reset ssh key, if the target is orin
 if [ "$SSH_TARGET" == "orin" ]; then
-    ssh-keygen -f "$HOME/.ssh/known_hosts" -R "192.168.55.1"
+    ssh-keygen -f "$HOME/.ssh/known_hosts" -R "$SSH_TARGET"
 fi
 
-# Copy the ssh key to the Jetson Orin.
-sshpass -p "orin" ssh-copy-id -o StrictHostKeyChecking=accept-new -i ~/.ssh/id_rsa.pub "$SSH_TARGET"
-
-HOSTNAME="$1"
+# test if ssh works without password
+ssh -o PasswordAuthentication=no -o BatchMode=yes "$SSH_USER@$SSH_TARGET" exit 2>/dev/null
+if [ $? -ne 0 ]; then
+    echo "SSH connection to $SSH_USER@$SSH_TARGET failed without password. Copying ssh key..."
+    # Copy the ssh key to the Jetson Orin.
+    sshpass -p "orin" ssh-copy-id -o StrictHostKeyChecking=accept-new -i ~/.ssh/id_rsa.pub "$SSH_TARGET"
+fi
 
 # Based on a hostname argument and look up the mac address in the network.json file
 MAC_ADDRESS=$(jq -r ".devices.\"$HOSTNAME\".mac_address" configurations/network.json)
