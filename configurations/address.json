@@ -1,7 +1,7 @@
 {
   "devices": {
     "orin12": {
-      "wireless_network_ip": "10.159.65.198"
+      "wireless_network_ip": "192.168.0.100"
     },
     "orin01": {
       "wireless_network_ip": "10.159.64.45"
@@ -10,7 +10,7 @@
       "wireless_network_ip": "10.159.65.141"
     },
     "orin03": {
-      "wireless_network_ip": "192.168.0.231"
+      "wireless_network_ip": ""
     },
     "orin04": {
       "wireless_network_ip": "10.159.67.74"

@@ -53,6 +53,12 @@ apt update && apt upgrade -y
 # install dependencies, will fail the first run without internet
 ${THISDIR}/system_deps.sh || true
 
+# install the set-time service to set the time on boot
+${THISDIR}/install_set_time.sh || true
+
+# install the jetson-clocks service to set max performance on boot
+${THISDIR}/install_jetson_clocks.sh || true
+
 # Idempotent set passwordless sudo for the orin
 if [ ! -f /etc/sudoers.d/orin ]; then
     echo "orin ALL=(ALL) NOPASSWD: ALL" | tee /etc/sudoers.d/orin
@@ -88,27 +94,51 @@ fi
 
 # get the wireless interface name
 WIRELESS_INTERFACE=$(ip link show | grep "wl" | awk '{print $2}' | cut -d ':' -f 1)
+echo "[MAC Debug] Detected wireless interface: $WIRELESS_INTERFACE"
 
 # check if wireless interface was found and exists
 if [ -n "$WIRELESS_INTERFACE" ] && ip link show "$WIRELESS_INTERFACE" >/dev/null 2>&1; then
     # check if the machine's current mac address matches the expected value
     CURRENT_MAC=$(ip link show dev "$WIRELESS_INTERFACE" | grep "link/ether" | awk '{print $2}' || true)
-    if [ -n "$CURRENT_MAC" ] && [ "$(echo "$MAC_ADDRESS" | tr '[:upper:]' '[:lower:]')" != "$(echo "$CURRENT_MAC" | tr '[:upper:]' '[:lower:]')" ]; then
+    # Normalize both MAC addresses to lowercase for comparison
+    CURRENT_MAC_NORMALIZED=$(echo "$CURRENT_MAC" | tr '[:upper:]' '[:lower:]')
+    EXPECTED_MAC_NORMALIZED=$(echo "$MAC_ADDRESS" | tr '[:upper:]' '[:lower:]')
+    
+    echo "[MAC Debug] Current MAC address on $WIRELESS_INTERFACE: $CURRENT_MAC"
+    echo "[MAC Debug] Expected MAC address: $MAC_ADDRESS"
+    echo "[MAC Debug] Normalized current MAC: $CURRENT_MAC_NORMALIZED"
+    echo "[MAC Debug] Normalized expected MAC: $EXPECTED_MAC_NORMALIZED"
+    
+    if [ -n "$CURRENT_MAC" ] && [ "$EXPECTED_MAC_NORMALIZED" != "$CURRENT_MAC_NORMALIZED" ]; then
         # if mac address is not correct, set it
+        echo "[MAC Debug] MAC address mismatch detected. Setting mac address to $MAC_ADDRESS on interface $WIRELESS_INTERFACE"
         echo "Setting mac address to $MAC_ADDRESS on interface $WIRELESS_INTERFACE"
+        echo "[MAC Debug] Bringing $WIRELESS_INTERFACE down"
         ip link set dev "$WIRELESS_INTERFACE" down
+        sleep 1
+        echo "[MAC Debug] Setting MAC address to $MAC_ADDRESS"
         ip link set dev "$WIRELESS_INTERFACE" address "$MAC_ADDRESS"
+        echo "[MAC Debug] Bringing $WIRELESS_INTERFACE up"
         ip link set dev "$WIRELESS_INTERFACE" up
+        sleep 1
+        # Verify the change
+        NEW_MAC=$(ip link show dev "$WIRELESS_INTERFACE" | grep "link/ether" | awk '{print $2}' || true)
+        NEW_MAC_NORMALIZED=$(echo "$NEW_MAC" | tr '[:upper:]' '[:lower:]')
+        echo "[MAC Debug] MAC address after setting: $NEW_MAC (normalized: $NEW_MAC_NORMALIZED)"
     else
+        echo "[MAC Debug] MAC address matches expected value"
         echo "MAC address for $WIRELESS_INTERFACE already set to $CURRENT_MAC"
     fi
 else
+    echo "[MAC Debug] Wireless interface not found or unavailable"
     echo "Wireless interface not found; skipping MAC address change and NMCLI profile steps"
 fi
 # connect to the wireless network
 if [ -n "$WIRELESS_NETWORK" ]; then
+    echo "[MAC Debug] Checking NetworkManager connection for $WIRELESS_NETWORK"
     # Check if connection profile already exists
     if ! nmcli connection show "$WIRELESS_NETWORK" >/dev/null 2>&1; then
+        echo "[MAC Debug] Connection profile does not exist, creating new one"
         echo "Creating persistent connection profile for $WIRELESS_NETWORK"
         # Create a persistent connection profile with MAC address
         nmcli connection add \
@@ -120,19 +150,38 @@ if [ -n "$WIRELESS_NETWORK" ]; then
             wifi-sec.psk "$WIRELESS_PASSWORD" \
             wifi.cloned-mac-address "$MAC_ADDRESS" \
             connection.autoconnect yes
+        echo "[MAC Debug] Connection profile created with cloned MAC: $MAC_ADDRESS"
     else
+        echo "[MAC Debug] Connection profile already exists for $WIRELESS_NETWORK"
         echo "Connection profile for $WIRELESS_NETWORK already exists"
         # Update existing connection with MAC address if needed
+        echo "[MAC Debug] Updating MAC address for existing connection profile to $MAC_ADDRESS"
         echo "Updating MAC address for existing connection profile"
         nmcli connection modify "$WIRELESS_NETWORK" wifi.cloned-mac-address "$MAC_ADDRESS"
+        # Verify the update
+        PROFILE_MAC=$(nmcli connection show "$WIRELESS_NETWORK" | grep "wifi.cloned-mac-address" | awk '{print $2}' || echo "UNSET")
+        echo "[MAC Debug] Cloned MAC address in profile after update: $PROFILE_MAC"
     fi
     
     # Check if already connected to the target network
     CURRENT_NETWORK=$(nmcli -t -f NAME,TYPE,DEVICE connection show --active | grep "$WIRELESS_INTERFACE" | head -1 | cut -d: -f1 || true)
+    echo "[MAC Debug] Currently active network on $WIRELESS_INTERFACE: $CURRENT_NETWORK"
     if [ "$CURRENT_NETWORK" != "$WIRELESS_NETWORK" ]; then
-        echo "Connecting to wireless network $WIRELESS_NETWORK"
-        nmcli connection up "$WIRELESS_NETWORK" || echo "nmcli connection up failed (may already be connected)"
+        if [ -z "$CURRENT_NETWORK" ]; then
+            echo "[MAC Debug] No active WiFi connection, bringing up $WIRELESS_NETWORK"
+            echo "No active WiFi connection found; connecting to $WIRELESS_NETWORK"
+            nmcli connection up "$WIRELESS_NETWORK" || echo "nmcli connection up failed (may already be connected)"
+            echo "[MAC Debug] nmcli connection up completed"
+            sleep 2
+            # Verify MAC after connection
+            FINAL_MAC=$(ip link show dev "$WIRELESS_INTERFACE" | grep "link/ether" | awk '{print $2}' || true)
+            echo "[MAC Debug] MAC address after bringing up connection: $FINAL_MAC"
+        else
+            echo "[MAC Debug] Already connected to different network ($CURRENT_NETWORK), not changing to $WIRELESS_NETWORK"
+            echo "Already connected to a working WiFi network ($CURRENT_NETWORK); skipping connection to $WIRELESS_NETWORK"
+        fi
     else
+        echo "[MAC Debug] Already connected to target network $WIRELESS_NETWORK"
         echo "Already connected to $WIRELESS_NETWORK"
     fi
 fi
@@ -210,12 +259,18 @@ Icon=system-shutdown
 EOF
 
 # Create a sidebar shortcut for launch the gui app within the container
-# The command is cd ~/roboracer_ws && ./container cmd 'ros2 run ut_automata gui'
+# Copy the launch script to the system
+mkdir -p /home/${USER}/.local/bin/
+cp "${THISDIR}/launch_gui.sh" /home/${USER}/.local/bin/launch_gui.sh
+chmod +x /home/${USER}/.local/bin/launch_gui.sh
+chown ${USER}:${USER} /home/${USER}/.local/bin/launch_gui.sh
+
+# Create the desktop entry that calls the launch script
 sudo -u "$USER" mkdir -p /home/${USER}/.local/share/applications/
 sudo -u "$USER" cat > /home/${USER}/.local/share/applications/car.desktop <<EOF
 [Desktop Entry]
 Name=UT Automata GUI
-Exec=bash -c 'cd /home/orin/roboracer_ws && ./container cmd "ros2 run ut_automata gui"'
+Exec=/home/orin/.local/bin/launch_gui.sh
 Comment=Launch the UT Automata GUI
 Terminal=false
 Type=Application
