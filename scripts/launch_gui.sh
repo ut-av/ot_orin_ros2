@@ -2,10 +2,17 @@
 
 # UT Automata GUI Launcher with Debugging
 # This script is called from the desktop entry to launch the UT Automata GUI
-# It includes logging for easier debugging
+# It includes optional logging for easier debugging
+#
+# Usage: ENABLE_LOGGING=1 ./launch_gui.sh   (to enable logging)
+#        ./launch_gui.sh                      (logging disabled by default)
 
 LOG_FILE="/home/orin/roboracer_ws/log/gui_launch.log"
-mkdir -p "$(dirname "$LOG_FILE")"
+ENABLE_LOGGING=${ENABLE_LOGGING:-0}
+
+if [ "$ENABLE_LOGGING" = "1" ]; then
+    mkdir -p "$(dirname "$LOG_FILE")"
+fi
 
 {
     echo "========================================="
@@ -30,7 +37,7 @@ mkdir -p "$(dirname "$LOG_FILE")"
         export DISPLAY=:0
         echo "Set DISPLAY to :0"
     fi
-    
+ 
     echo "Changing to workspace directory..."
     if cd /home/orin/roboracer_ws; then
         echo "Successfully changed to $(pwd)"
@@ -63,4 +70,6 @@ mkdir -p "$(dirname "$LOG_FILE")"
     
     exit $EXIT_CODE
 
-} 2>&1 | tee -a "$LOG_FILE"
+} 2>&1 | if [ "$ENABLE_LOGGING" = "1" ]; then tee -a "$LOG_FILE"; else cat; fi
+
+

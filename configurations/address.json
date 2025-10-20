@@ -10,7 +10,7 @@
       "wireless_network_ip": "10.159.65.141"
     },
     "orin03": {
-      "wireless_network_ip": ""
+      "wireless_network_ip": "192.168.0.233"
     },
     "orin04": {
       "wireless_network_ip": "10.159.67.74"

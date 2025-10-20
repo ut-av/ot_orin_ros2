@@ -30,9 +30,6 @@ if [ $? -ne 0 ]; then
     sshpass -p "orin" ssh-copy-id -o StrictHostKeyChecking=accept-new -i ~/.ssh/id_rsa.pub "$SSH_TARGET"
 fi
 
-# Based on a hostname argument and look up the mac address in the network.json file
-MAC_ADDRESS=$(jq -r ".devices.\"$HOSTNAME\".mac_address" configurations/network.json)
-
 # Copy just the bootstrap script to a temporary directory on the Orin
 ssh "$SSH_USER@$SSH_TARGET" "mkdir -p /tmp/bootstrap"
 scp ./scripts/bootstrap.sh "$SSH_USER@$SSH_TARGET":/tmp/bootstrap/
@@ -43,7 +40,7 @@ scp ./scripts/install_set_time.sh "$SSH_USER@$SSH_TARGET":/tmp/bootstrap/
 scp ./scripts/install_jetson_clocks.sh "$SSH_USER@$SSH_TARGET":/tmp/bootstrap/
 
 # Call the bootstrap script with sudo on the Orin
-ssh "$SSH_USER@$SSH_TARGET" "echo 'orin' | sudo -S bash /tmp/bootstrap/bootstrap.sh '$HOSTNAME' '$MAC_ADDRESS'"
+ssh "$SSH_USER@$SSH_TARGET" "echo 'orin' | sudo -S bash /tmp/bootstrap/bootstrap.sh '$HOSTNAME'"
 
 # Wait a few seconds for device to obtain an IP
 sleep 5

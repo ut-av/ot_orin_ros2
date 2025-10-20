@@ -38,9 +38,9 @@ if [ "$(uname -m)" != "$EXPECTED_ARCH" ]; then
     exit 1
 fi
 
-# require the hostname and desired mac address as arguments
-if [ -z "$1" ] || [ -z "$2" ]; then
-    echo "Usage: $0 <hostname> <mac_address>"
+# require the hostname as an argument
+if [ -z "$1" ]; then
+    echo "Usage: $0 <hostname>"
     exit 1
 fi
 
@@ -65,28 +65,95 @@ if [ ! -f /etc/sudoers.d/orin ]; then
     chmod 0440 /etc/sudoers.d/orin
 fi
 
-# Set the wired ethernet eno1 to the static ip 192.168.0.1 to connect with the hokuyo which has ip 192.168.0.10
-mkdir -p /etc/netplan
-cat > /etc/netplan/01-netcfg.yaml <<EOF
-network:
-    version: 2
-    ethernets:
-        eno1:
-            dhcp4: no
-            addresses: 
-                - 192.168.0.1/32
-            routes:
-                - to: 192.168.0.10/32
-                  via: 0.0.0.0
-EOF
-sudo chown root:root /etc/netplan/01-netcfg.yaml
-sudo chmod 600 /etc/netplan/01-netcfg.yaml
-netplan apply
 
-HOSTNAME="$1"
-MAC_ADDRESS="$2"
+# Disable systemd-networkd-wait-online for all interfaces except wlP1p1s0 to speed up boot
+mkdir -p /etc/systemd/network
+cat > /etc/systemd/network/99-disable-wait-online.network <<EOF
+# Disable wait-online for all interfaces
+[Match]
+Name=*
+
+[Link]
+RequiredForOnline=no
+
+EOF
+
+# Enable wait-online for the wireless interface
+cat > /etc/systemd/network/01-wifi-wait-online.network <<EOF
+# Enable wait-online for wireless interface
+[Match]
+Name=wlP1p1s0
+
+[Link]
+RequiredForOnline=yes
+
+EOF
+
+# Stop and disable Apport service
+sudo systemctl stop apport.service 2>/dev/null
+sudo systemctl disable apport.service 2>/dev/null
+
+# Disable Apport in config file
+if [ -f /etc/default/apport ]; then
+    sudo sed -i 's/^enabled=.*/enabled=0/' /etc/default/apport
+    echo "Set enabled=0 in /etc/default/apport"
+else
+    echo "/etc/default/apport not found, skipping..."
+fi
+
+# Disable Whoopsie (if installed)
+if systemctl list-unit-files | grep -q whoopsie; then
+    sudo systemctl stop whoopsie.service 2>/dev/null
+    sudo systemctl disable whoopsie.service 2>/dev/null
+    echo "Disabled Whoopsie (error reporting uploader)"
+fi
+
+# Configure systemd-resolved with robust DNS servers (idempotent)
+echo "Configuring DNS for robustness..."
+RESOLVED_CONF="/etc/systemd/resolved.conf"
+if [ ! -f "${RESOLVED_CONF}.bak" ]; then
+    cp "$RESOLVED_CONF" "${RESOLVED_CONF}.bak"
+fi
+
+# Create a robust DNS configuration with fallback servers
+cat > "$RESOLVED_CONF" <<'EOF'
+[Resolve]
+# Primary DNS servers (Google and Cloudflare)
+DNS=8.8.8.8 8.8.4.4 1.1.1.1 1.0.0.1
+# Fallback DNS servers
+FallbackDNS=8.8.8.8 8.8.4.4 1.1.1.1 1.0.0.1
+# Enable DNSSEC with best-effort mode (don't fail if DNSSEC validation fails)
+DNSSEC=no
+# DNS-over-TLS support
+#DNSOverTLS=no
+# Multicast DNS support
+MulticastDNS=yes
+# LLMNR support (Link-Local Multicast Name Resolution)
+LLMNR=yes
+# Number of retries for DNS queries
+DNSStubListener=yes
+EOF
+
+# Restart systemd-resolved to apply changes
+systemctl restart systemd-resolved
+echo "DNS configuration updated and systemd-resolved restarted"
+
+# Verify DNS is working with retries
+echo "Testing DNS resolution..."
+for i in {1..5}; do
+    if nslookup google.com >/dev/null 2>&1; then
+        echo "DNS is working properly (attempt $i)"
+        break
+    elif [ $i -lt 5 ]; then
+        echo "DNS not responding yet (attempt $i/5), waiting..."
+        sleep 2
+    else
+        echo "Warning: DNS may not be fully operational after 5 attempts"
+    fi
+done
 
 # if the current hostname is not the same as the argument, set the hostname
+HOSTNAME="$1"
 if [ "$(hostname)" != "$1" ]; then
     echo "Setting hostname to $1"
     hostnamectl set-hostname "$1"
@@ -94,53 +161,13 @@ fi
 
 # get the wireless interface name
 WIRELESS_INTERFACE=$(ip link show | grep "wl" | awk '{print $2}' | cut -d ':' -f 1)
-echo "[MAC Debug] Detected wireless interface: $WIRELESS_INTERFACE"
 
-# check if wireless interface was found and exists
-if [ -n "$WIRELESS_INTERFACE" ] && ip link show "$WIRELESS_INTERFACE" >/dev/null 2>&1; then
-    # check if the machine's current mac address matches the expected value
-    CURRENT_MAC=$(ip link show dev "$WIRELESS_INTERFACE" | grep "link/ether" | awk '{print $2}' || true)
-    # Normalize both MAC addresses to lowercase for comparison
-    CURRENT_MAC_NORMALIZED=$(echo "$CURRENT_MAC" | tr '[:upper:]' '[:lower:]')
-    EXPECTED_MAC_NORMALIZED=$(echo "$MAC_ADDRESS" | tr '[:upper:]' '[:lower:]')
-    
-    echo "[MAC Debug] Current MAC address on $WIRELESS_INTERFACE: $CURRENT_MAC"
-    echo "[MAC Debug] Expected MAC address: $MAC_ADDRESS"
-    echo "[MAC Debug] Normalized current MAC: $CURRENT_MAC_NORMALIZED"
-    echo "[MAC Debug] Normalized expected MAC: $EXPECTED_MAC_NORMALIZED"
-    
-    if [ -n "$CURRENT_MAC" ] && [ "$EXPECTED_MAC_NORMALIZED" != "$CURRENT_MAC_NORMALIZED" ]; then
-        # if mac address is not correct, set it
-        echo "[MAC Debug] MAC address mismatch detected. Setting mac address to $MAC_ADDRESS on interface $WIRELESS_INTERFACE"
-        echo "Setting mac address to $MAC_ADDRESS on interface $WIRELESS_INTERFACE"
-        echo "[MAC Debug] Bringing $WIRELESS_INTERFACE down"
-        ip link set dev "$WIRELESS_INTERFACE" down
-        sleep 1
-        echo "[MAC Debug] Setting MAC address to $MAC_ADDRESS"
-        ip link set dev "$WIRELESS_INTERFACE" address "$MAC_ADDRESS"
-        echo "[MAC Debug] Bringing $WIRELESS_INTERFACE up"
-        ip link set dev "$WIRELESS_INTERFACE" up
-        sleep 1
-        # Verify the change
-        NEW_MAC=$(ip link show dev "$WIRELESS_INTERFACE" | grep "link/ether" | awk '{print $2}' || true)
-        NEW_MAC_NORMALIZED=$(echo "$NEW_MAC" | tr '[:upper:]' '[:lower:]')
-        echo "[MAC Debug] MAC address after setting: $NEW_MAC (normalized: $NEW_MAC_NORMALIZED)"
-    else
-        echo "[MAC Debug] MAC address matches expected value"
-        echo "MAC address for $WIRELESS_INTERFACE already set to $CURRENT_MAC"
-    fi
-else
-    echo "[MAC Debug] Wireless interface not found or unavailable"
-    echo "Wireless interface not found; skipping MAC address change and NMCLI profile steps"
-fi
 # connect to the wireless network
 if [ -n "$WIRELESS_NETWORK" ]; then
-    echo "[MAC Debug] Checking NetworkManager connection for $WIRELESS_NETWORK"
     # Check if connection profile already exists
     if ! nmcli connection show "$WIRELESS_NETWORK" >/dev/null 2>&1; then
-        echo "[MAC Debug] Connection profile does not exist, creating new one"
         echo "Creating persistent connection profile for $WIRELESS_NETWORK"
-        # Create a persistent connection profile with MAC address
+        # Create a persistent connection profile
         nmcli connection add \
             type wifi \
             con-name "$WIRELESS_NETWORK" \
@@ -148,43 +175,26 @@ if [ -n "$WIRELESS_NETWORK" ]; then
             ssid "$WIRELESS_NETWORK" \
             wifi-sec.key-mgmt wpa-psk \
             wifi-sec.psk "$WIRELESS_PASSWORD" \
-            wifi.cloned-mac-address "$MAC_ADDRESS" \
             connection.autoconnect yes
-        echo "[MAC Debug] Connection profile created with cloned MAC: $MAC_ADDRESS"
     else
-        echo "[MAC Debug] Connection profile already exists for $WIRELESS_NETWORK"
         echo "Connection profile for $WIRELESS_NETWORK already exists"
-        # Update existing connection with MAC address if needed
-        echo "[MAC Debug] Updating MAC address for existing connection profile to $MAC_ADDRESS"
-        echo "Updating MAC address for existing connection profile"
-        nmcli connection modify "$WIRELESS_NETWORK" wifi.cloned-mac-address "$MAC_ADDRESS"
-        # Verify the update
-        PROFILE_MAC=$(nmcli connection show "$WIRELESS_NETWORK" | grep "wifi.cloned-mac-address" | awk '{print $2}' || echo "UNSET")
-        echo "[MAC Debug] Cloned MAC address in profile after update: $PROFILE_MAC"
     fi
     
     # Check if already connected to the target network
     CURRENT_NETWORK=$(nmcli -t -f NAME,TYPE,DEVICE connection show --active | grep "$WIRELESS_INTERFACE" | head -1 | cut -d: -f1 || true)
-    echo "[MAC Debug] Currently active network on $WIRELESS_INTERFACE: $CURRENT_NETWORK"
     if [ "$CURRENT_NETWORK" != "$WIRELESS_NETWORK" ]; then
         if [ -z "$CURRENT_NETWORK" ]; then
-            echo "[MAC Debug] No active WiFi connection, bringing up $WIRELESS_NETWORK"
             echo "No active WiFi connection found; connecting to $WIRELESS_NETWORK"
             nmcli connection up "$WIRELESS_NETWORK" || echo "nmcli connection up failed (may already be connected)"
-            echo "[MAC Debug] nmcli connection up completed"
             sleep 2
-            # Verify MAC after connection
-            FINAL_MAC=$(ip link show dev "$WIRELESS_INTERFACE" | grep "link/ether" | awk '{print $2}' || true)
-            echo "[MAC Debug] MAC address after bringing up connection: $FINAL_MAC"
         else
-            echo "[MAC Debug] Already connected to different network ($CURRENT_NETWORK), not changing to $WIRELESS_NETWORK"
             echo "Already connected to a working WiFi network ($CURRENT_NETWORK); skipping connection to $WIRELESS_NETWORK"
         fi
     else
-        echo "[MAC Debug] Already connected to target network $WIRELESS_NETWORK"
         echo "Already connected to $WIRELESS_NETWORK"
     fi
 fi
+
 
 # Write the config ~/.config/conky/conky.conf
 echo "Creating Conky config directory"
@@ -272,7 +282,7 @@ sudo -u "$USER" cat > /home/${USER}/.local/share/applications/car.desktop <<EOF
 Name=UT Automata GUI
 Exec=/home/orin/.local/bin/launch_gui.sh
 Comment=Launch the UT Automata GUI
-Terminal=false
+Terminal=true
 Type=Application
 Icon=display-projector
 EOF
@@ -497,4 +507,66 @@ if id -nG "$USER" | grep -qw dialout; then
     echo "User $USER is already in dialout group"
 else
     usermod -aG dialout "$USER" && echo "Added $USER to dialout group"
+fi
+
+# Set the wired ethernet to the static ip 192.168.0.1 to connect with the hokuyo which has ip 192.168.0.10
+# Configure routing to ensure the wired interface is only used for Hokuyo traffic (192.168.0.10)
+# All other traffic goes through WiFi
+# Auto-detect the wired ethernet interface (handle both enP8p1s0 and eno1 naming schemes)
+WIRED_INTERFACE=$(ip link show | grep -E "^[0-9]+: (enP8p1s0|eno1)" | awk -F': ' '{print $2}' | head -1)
+if [ -z "$WIRED_INTERFACE" ]; then
+    echo "Warning: Could not auto-detect wired ethernet interface"
+    echo "Available interfaces:"
+    ip link show | grep "^[0-9]:" | awk -F': ' '{print $2}'
+    WIRED_INTERFACE="enP8p1s0"  # fallback to default
+    echo "Using fallback interface: $WIRED_INTERFACE"
+fi
+echo "Configuring wired interface: $WIRED_INTERFACE for Hokuyo connection"
+
+# Configure the wired interface with static IP for Hokuyo connection
+# Use ip commands directly instead of netplan to avoid breaking existing WiFi connections
+echo "Configuring static IP on $WIRED_INTERFACE for Hokuyo connection..."
+
+# Check if interface exists before configuring
+if ip link show "$WIRED_INTERFACE" >/dev/null 2>&1; then
+    # Bring up the interface if it's down
+    ip link set "$WIRED_INTERFACE" up 2>/dev/null || true
+    
+    # Remove any existing addresses on this interface
+    ip addr flush dev "$WIRED_INTERFACE" 2>/dev/null || true
+    
+    # Add the static IP address
+    ip addr add 192.168.0.1/32 dev "$WIRED_INTERFACE" 2>/dev/null || true
+    
+    echo "Static IP configuration applied to $WIRED_INTERFACE"
+else
+    echo "Warning: $WIRED_INTERFACE not found, skipping configuration"
+fi
+
+# Also configure via netplan for persistence across reboots
+mkdir -p /etc/netplan
+NETPLAN_FILE="/etc/netplan/01-netcfg.yaml"
+NETPLAN_CONTENT=$(cat <<EOF
+network:
+    version: 2
+    renderer: NetworkManager
+    ethernets:
+        $WIRED_INTERFACE:
+            dhcp4: no
+            dhcp4-overrides:
+                use-routes: false
+            addresses: 
+                - 192.168.0.1/32
+EOF
+)
+
+# Only update if the file doesn't exist or content differs
+if [ ! -f "$NETPLAN_FILE" ] || ! grep -q "192.168.0.1/32" "$NETPLAN_FILE"; then
+    echo "$NETPLAN_CONTENT" > "$NETPLAN_FILE"
+    sudo chown root:root "$NETPLAN_FILE"
+    sudo chmod 600 "$NETPLAN_FILE"
+    # Don't run netplan apply - let NetworkManager handle it
+    echo "Netplan configuration written (will be applied by NetworkManager on next boot)"
+else
+    echo "Netplan configuration already up-to-date"
 fi
