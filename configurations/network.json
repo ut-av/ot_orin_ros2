@@ -1,46 +1,46 @@
 {
   "devices": {
     "orin01": {
-      "mac_address": "00:04:4B:C7:74:44"
+      "mac_address": "00:04:4b:c7:74:44"
     },
     "orin02": {
-      "mac_address": "00:04:4B:C7:65:53"
+      "mac_address": "00:04:4b:c7:65:53"
     },
     "orin03": {
-      "mac_address": "00:04:4B:C7:32:6B"
+      "mac_address": "00:04:4b:c7:32:6b"
     },
     "orin04": {
-      "mac_address": "00:04:4B:C7:71:29"
+      "mac_address": "00:04:4b:c7:71:29"
     },
     "orin05": {
-      "mac_address": "00:04:4B:C7:39:04"
+      "mac_address": "00:04:4b:c7:39:04"
     },
     "orin06": {
-      "mac_address": "00:04:4B:C7:38:0B"
+      "mac_address": "00:04:4b:c7:38:0b"
     },
     "orin07": {
-      "mac_address": "00:04:4B:DD:74:87"
+      "mac_address": "00:04:4b:dd:74:87"
     },
     "orin08": {
-      "mac_address": "00:04:4B:C7:38:3E"
+      "mac_address": "00:04:4b:c7:38:3e"
     },
     "orin09": {
-      "mac_address": "00:04:4B:C7:37:3F"
+      "mac_address": "00:04:4b:c7:37:3f"
     },
     "orin10": {
-      "mac_address": "00:04:4B:C7:42:E2"
+      "mac_address": "00:04:4b:c7:42:e2"
     },
     "orin11": {
-      "mac_address": "00:04:4B:DD:8B:58"
+      "mac_address": "00:04:4b:dd:8b:58"
     },
     "orin12": {
-      "mac_address": "00:04:4B:DE:18:CA"
+      "mac_address": "00:04:4b:de:18:ca"
     },
     "orin13": {
-      "mac_address": "00:04:4B:DD:53:15"
+      "mac_address": "00:04:4b:dd:53:15"
     },
     "orin14": {
-      "mac_address": "00:04:4B:C7:66:FA"
+      "mac_address": "00:04:4b:c7:66:fa"
     }
   }
 }

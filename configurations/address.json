@@ -1,40 +1,46 @@
 {
   "devices": {
     "orin12": {
-      "wireless_network_ip": "192.168.0.100"
+      "wireless_network_ip": "192.168.11.78"
     },
     "orin01": {
-      "wireless_network_ip": "10.159.64.45"
+      "wireless_network_ip": "10.159.64.239"
     },
     "orin02": {
-      "wireless_network_ip": "10.159.65.141"
+      "wireless_network_ip": "10.159.64.117"
     },
     "orin03": {
-      "wireless_network_ip": "192.168.0.233"
+      "wireless_network_ip": "192.168.11.233"
     },
     "orin04": {
-      "wireless_network_ip": "10.159.67.74"
+      "wireless_network_ip": "10.159.66.112"
     },
     "orin05": {
-      "wireless_network_ip": "10.159.65.240"
+      "wireless_network_ip": "10.159.64.52"
     },
     "orin06": {
-      "wireless_network_ip": "10.159.66.113"
+      "wireless_network_ip": "10.159.67.59"
     },
     "orin07": {
-      "wireless_network_ip": "10.159.68.29"
+      "wireless_network_ip": "192.168.11.26"
     },
     "orin08": {
-      "wireless_network_ip": "10.159.66.92"
+      "wireless_network_ip": "10.159.64.181"
     },
     "orin09": {
-      "wireless_network_ip": "10.159.65.28"
+      "wireless_network_ip": "10.159.68.25"
     },
     "orin10": {
-      "wireless_network_ip": "10.159.64.45"
+      "wireless_network_ip": "10.159.67.201"
     },
     "192.168.0.233": {
       "wireless_network_ip": "192.168.0.233"
+    },
+    "orin11": {
+      "wireless_network_ip": "10.159.67.175"
+    },
+    "orin13": {
+      "wireless_network_ip": "10.159.67.73"
     }
   }
 }

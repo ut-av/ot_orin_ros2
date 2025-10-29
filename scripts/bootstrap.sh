@@ -50,6 +50,12 @@ date -s "$(wget -qSO- --max-redirect=0 google.com 2>&1 | grep Date: | cut -d' ' 
 # update all dependencies and install required packages
 apt update && apt upgrade -y
 
+# install jetpack
+apt install -y nvidia-jetpack
+
+# install tools
+apt install -y dnsutils
+
 # install dependencies, will fail the first run without internet
 ${THISDIR}/system_deps.sh || true
 
@@ -351,9 +357,15 @@ if [ -z "$DEVICE_ID" ]; then
     DEVICE_ID="00"
 fi
 
+# Ensure device ID is two digits (pad with leading zero if necessary)
+if [ ${#DEVICE_ID} -eq 1 ]; then
+    DEVICE_ID="0${DEVICE_ID}"
+fi
+
+
 WG_IP_ADDRESS=""
 if [[ "$HOSTNAME" =~ ^orin[0-9]+$ ]]; then
-    # orinXX -> 10.1.0.10XX (concatenate 10 + device ID)
+    # orinXX -> 10.1.0.XX (e.g., orin13 -> 10.1.0.113)
     WG_IP_ADDRESS=10.1.0.1${DEVICE_ID}/24
 elif [[ "$HOSTNAME" =~ ^at[0-9]+$ ]]; then
     # atXX -> 10.1.0.6X (starting at 60 for at01, 61 for at02, etc.)
@@ -488,6 +500,13 @@ else
     echo "/etc/ssh/sshd_config not found"
 fi
 
+# ensure docker is installed
+if command -v docker >/dev/null 2>&1; then
+    echo "Docker already installed"
+else
+    apt-get install -y docker-ce
+fi
+
 # Add user to docker group if not already a member
 if id -nG "$USER" | grep -qw docker; then
     echo "User $USER is already in docker group"
@@ -508,6 +527,15 @@ if id -nG "$USER" | grep -qw dialout; then
 else
     usermod -aG dialout "$USER" && echo "Added $USER to dialout group"
 fi
+
+# Set up swap
+sudo fallocate -l 16G /swapfile
+sudo chmod 600 /swapfile
+sudo mkswap /swapfile
+sudo swapon /swapfile
+free -h
+sudo cp /etc/fstab /etc/fstab.bak
+echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
 
 # Set the wired ethernet to the static ip 192.168.0.1 to connect with the hokuyo which has ip 192.168.0.10
 # Configure routing to ensure the wired interface is only used for Hokuyo traffic (192.168.0.10)
@@ -553,15 +581,13 @@ network:
     ethernets:
         $WIRED_INTERFACE:
             dhcp4: no
-            dhcp4-overrides:
-                use-routes: false
             addresses: 
-                - 192.168.0.1/32
+                - 192.168.0.1/24
 EOF
 )
 
 # Only update if the file doesn't exist or content differs
-if [ ! -f "$NETPLAN_FILE" ] || ! grep -q "192.168.0.1/32" "$NETPLAN_FILE"; then
+if [ ! -f "$NETPLAN_FILE" ] || ! grep -q "192.168.0.1/24" "$NETPLAN_FILE"; then
     echo "$NETPLAN_CONTENT" > "$NETPLAN_FILE"
     sudo chown root:root "$NETPLAN_FILE"
     sudo chmod 600 "$NETPLAN_FILE"
