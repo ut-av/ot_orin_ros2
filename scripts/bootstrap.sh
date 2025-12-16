@@ -377,12 +377,24 @@ fi
 WG_ROOT=/etc/wireguard
 mkdir -p "$WG_ROOT"
 
-if [ -f "$WG_ROOT/wg0.conf" ] && [ -f "$WG_ROOT/wg-private.key" ] && [ -f "$WG_ROOT/wg-public.key" ]; then
-    echo "Wireguard config and keys already exist; skipping generation"
-else
+# Generate keys if they don't exist
+if [ ! -f "$WG_ROOT/wg-private.key" ] || [ ! -f "$WG_ROOT/wg-public.key" ]; then
+    echo "Generating new Wireguard keys..."
     cd "$WG_ROOT"
+    umask 077
     wg genkey | tee wg-private.key | wg pubkey > wg-public.key
+fi
 
+# Check if config needs update
+CURRENT_WG_IP=""
+if [ -f "$WG_ROOT/wg0.conf" ]; then
+    CURRENT_WG_IP=$(grep "Address =" "$WG_ROOT/wg0.conf" | awk '{print $3}')
+fi
+
+if [ "$CURRENT_WG_IP" == "$WG_IP_ADDRESS" ]; then
+    echo "Wireguard config already up-to-date; skipping generation"
+else
+    echo "Updating Wireguard config with new IP: $WG_IP_ADDRESS"
     cat > "$WG_ROOT/wg0.conf" <<EOF
 [Interface]
 Address = $WG_IP_ADDRESS

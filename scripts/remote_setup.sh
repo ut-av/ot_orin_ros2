@@ -44,7 +44,7 @@ scp ./scripts/install_jetson_clocks.sh "$SSH_USER@$SSH_TARGET":/tmp/bootstrap/
 MAC_ADDRESS=$(jq -r ".devices.\"$HOSTNAME\".mac_address" configurations/network.json)
 if [ "$MAC_ADDRESS" != "null" ] && [ -n "$MAC_ADDRESS" ]; then
     echo "Configuring MAC address $MAC_ADDRESS for device $HOSTNAME"
-    ssh "$SSH_USER@$SSH_TARGET" "bash /tmp/bootstrap/mac_configuration.sh '$HOSTNAME' '$MAC_ADDRESS'"
+    ssh "$SSH_USER@$SSH_TARGET" "echo 'orin' | sudo -S bash /tmp/bootstrap/mac_configuration.sh '$HOSTNAME' '$MAC_ADDRESS'"
 else
     echo "No MAC address configuration found for device $HOSTNAME; skipping MAC address configuration"
 fi
