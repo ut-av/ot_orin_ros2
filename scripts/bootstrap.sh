@@ -160,6 +160,7 @@ done
 
 # if the current hostname is not the same as the argument, set the hostname
 HOSTNAME="$1"
+MAC_ADDRESS="$2"
 if [ "$(hostname)" != "$1" ]; then
     echo "Setting hostname to $1"
     hostnamectl set-hostname "$1"
@@ -169,6 +170,7 @@ fi
 WIRELESS_INTERFACE=$(ip link show | grep "wl" | awk '{print $2}' | cut -d ':' -f 1)
 
 # connect to the wireless network
+# this will create or modify the configuration file in /etc/NetworkManager/system-connections/
 if [ -n "$WIRELESS_NETWORK" ]; then
     # Check if connection profile already exists
     if ! nmcli connection show "$WIRELESS_NETWORK" >/dev/null 2>&1; then
@@ -182,8 +184,14 @@ if [ -n "$WIRELESS_NETWORK" ]; then
             wifi-sec.key-mgmt wpa-psk \
             wifi-sec.psk "$WIRELESS_PASSWORD" \
             connection.autoconnect yes
+        if [ -n "$MAC_ADDRESS" ] && [ "$MAC_ADDRESS" != "null" ]; then
+            nmcli connection modify "$WIRELESS_NETWORK" wifi.cloned-mac-address "$MAC_ADDRESS"
+        fi
     else
         echo "Connection profile for $WIRELESS_NETWORK already exists"
+        if [ -n "$MAC_ADDRESS" ] && [ "$MAC_ADDRESS" != "null" ]; then
+            nmcli connection modify "$WIRELESS_NETWORK" wifi.cloned-mac-address "$MAC_ADDRESS"
+        fi
     fi
     
     # Check if already connected to the target network

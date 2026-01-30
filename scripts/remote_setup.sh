@@ -50,7 +50,7 @@ else
 fi
 
 # Call the bootstrap script with sudo on the Orin
-ssh "$SSH_USER@$SSH_TARGET" "echo 'orin' | sudo -S bash /tmp/bootstrap/bootstrap.sh '$HOSTNAME'"
+ssh "$SSH_USER@$SSH_TARGET" "echo 'orin' | sudo -S bash /tmp/bootstrap/bootstrap.sh '$HOSTNAME' '$MAC_ADDRESS'"
 
 # Wait a few seconds for device to obtain an IP
 sleep 5
