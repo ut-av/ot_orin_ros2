@@ -5,7 +5,7 @@ set -e
 set -x
 
 # This script is used to set up the Jetson Orin.
-# It is designed to be run on a fresh install of Ubuntu 22.04.5 LTS on NVIDIA Jetson Orin.
+# It is designed to be run on a fresh install of Ubuntu 24.04 LTS on NVIDIA Jetson Orin.
 # It should not depend on any other files as it will be copied to the Jetson Orin via the command line and run there.
 
 THISDIR=$(dirname "$0")
@@ -15,8 +15,8 @@ export DISPLAY=:0
 # Wireless network and password
 WIRELESS_NETWORK="utexas-iot"
 WIRELESS_PASSWORD="REDACTED_WIFI_PSK"
-# Only run on Ubuntu 22.04 on NVIDIA Jetson Orin
-EXPECTED_RELEASE="Ubuntu 22.04.5 LTS"
+# Only run on Ubuntu 24.04 on NVIDIA Jetson Orin
+EXPECTED_RELEASE_PREFIX="Ubuntu 24.04"
 EXPECTED_ARCH="aarch64"
 
 # Check if the user is root
@@ -25,9 +25,9 @@ if [ "$(id -u)" != "0" ]; then
     exit 1
 fi
 
-# Check if the system is Ubuntu 22.04.5 LTS
-if [ "$(lsb_release -d | sed 's/Description:\s*//')" != "$EXPECTED_RELEASE" ]; then
-    echo "This script is only supported on Ubuntu 22.04.5 LTS"
+# Check if the system is Ubuntu 24.04
+if ! lsb_release -d | grep -q "$EXPECTED_RELEASE_PREFIX"; then
+    echo "This script is only supported on Ubuntu 24.04 LTS"
     echo "Current release: $(lsb_release -d | awk '{print $2}')"
     exit 1
 fi
@@ -160,7 +160,6 @@ done
 
 # if the current hostname is not the same as the argument, set the hostname
 HOSTNAME="$1"
-MAC_ADDRESS="$2"
 if [ "$(hostname)" != "$1" ]; then
     echo "Setting hostname to $1"
     hostnamectl set-hostname "$1"
@@ -184,14 +183,8 @@ if [ -n "$WIRELESS_NETWORK" ]; then
             wifi-sec.key-mgmt wpa-psk \
             wifi-sec.psk "$WIRELESS_PASSWORD" \
             connection.autoconnect yes
-        if [ -n "$MAC_ADDRESS" ] && [ "$MAC_ADDRESS" != "null" ]; then
-            nmcli connection modify "$WIRELESS_NETWORK" wifi.cloned-mac-address "$MAC_ADDRESS"
-        fi
     else
         echo "Connection profile for $WIRELESS_NETWORK already exists"
-        if [ -n "$MAC_ADDRESS" ] && [ "$MAC_ADDRESS" != "null" ]; then
-            nmcli connection modify "$WIRELESS_NETWORK" wifi.cloned-mac-address "$MAC_ADDRESS"
-        fi
     fi
     
     # Check if already connected to the target network
@@ -372,8 +365,8 @@ fi
 
 
 WG_IP_ADDRESS=""
-if [[ "$HOSTNAME" =~ ^orin[0-9]+$ ]]; then
-    # orinXX -> 10.1.0.XX (e.g., orin13 -> 10.1.0.113)
+if [[ "$HOSTNAME" =~ ^utav[0-9]+$ ]]; then
+    # utavXX -> 10.1.0.XX (e.g., utav13 -> 10.1.0.113)
     WG_IP_ADDRESS=10.1.0.1${DEVICE_ID}/24
 elif [[ "$HOSTNAME" =~ ^at[0-9]+$ ]]; then
     # atXX -> 10.1.0.6X (starting at 60 for at01, 61 for at02, etc.)
