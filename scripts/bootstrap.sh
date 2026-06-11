@@ -308,46 +308,9 @@ X-GNOME-Autostart-enabled=true
 Name=Rotate Display
 EOF
 
-# Build and Install Wireguard (idempotent)
-if lsmod | grep -q '^wireguard\b'; then
-    echo "wireguard kernel module already loaded; skipping build/install"
-else
-    # If the module is already installed on the system (but not loaded), load it.
-    if modinfo wireguard >/dev/null 2>&1; then
-        echo "wireguard module already installed; loading module"
-        modprobe wireguard || true
-    else
-        cd
-        TARGET_DIR="$HOME/wireguard-linux-compat"
-        if [ -d "$TARGET_DIR" ]; then
-            echo "Removing existing $TARGET_DIR"
-            rm -rf "$TARGET_DIR"
-        fi
-        git clone https://github.com/MrVasquez96/wireguard-linux-compat.git
-        cd "$TARGET_DIR"
-        make -C src -j$(nproc)
-        sudo make -C src install
-        cd
-        rm -rf wireguard-linux-compat
-    fi
-fi
-
-# Build and Install Wireguard tools (idempotent)
-if command -v wg >/dev/null 2>&1 && command -v wg-quick >/dev/null 2>&1; then
-    echo "wireguard-tools already installed; skipping build/install"
-else
-    cd
-    TARGET_DIR="$HOME/wireguard-tools"
-    if [ -d "$TARGET_DIR" ]; then
-        echo "Removing existing $TARGET_DIR"
-        rm -rf "$TARGET_DIR"
-    fi
-    git clone https://git.zx2c4.com/wireguard-tools
-    cd "$TARGET_DIR/src"
-    make
-    sudo make install
-    cd
-    rm -rf wireguard-tools
+# Ensure wireguard kernel module is loaded
+if modinfo wireguard >/dev/null 2>&1; then
+    modprobe wireguard || true
 fi
 
 # Setup wireguard (idempotent)
@@ -379,7 +342,7 @@ WG_ROOT=/etc/wireguard
 mkdir -p "$WG_ROOT"
 
 # Generate keys if they don't exist
-if [ ! -f "$WG_ROOT/wg-private.key" ] || [ ! -f "$WG_ROOT/wg-public.key" ]; then
+if [ ! -s "$WG_ROOT/wg-private.key" ] || [ ! -s "$WG_ROOT/wg-public.key" ]; then
     echo "Generating new Wireguard keys..."
     cd "$WG_ROOT"
     umask 077
@@ -411,6 +374,14 @@ Endpoint = robofleet.csres.utexas.edu:51820
 PersistentKeepalive = 10
 EOF
 fi
+
+# Force wg-quick to use wireguard-go userspace implementation
+mkdir -p /etc/systemd/system/wg-quick@wg0.service.d
+cat > /etc/systemd/system/wg-quick@wg0.service.d/override.conf <<EOF
+[Service]
+Environment=WG_QUICK_USERSPACE_IMPLEMENTATION=wireguard-go
+EOF
+systemctl daemon-reload
 
 # Ensure the service is enabled and started (idempotent)
 if systemctl is-enabled --quiet wg-quick@wg0; then
