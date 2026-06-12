@@ -29,3 +29,7 @@ sudo apt-get install -y \
     wireguard \
     wireguard-tools \
     wireguard-go
+
+sudo apt update
+sudo apt install -y pipx
+pipx ensurepath
