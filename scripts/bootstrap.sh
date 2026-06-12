@@ -580,3 +580,6 @@ if [ ! -f "$NETPLAN_FILE" ] || ! grep -q "192.168.0.1/24" "$NETPLAN_FILE"; then
 else
     echo "Netplan configuration already up-to-date"
 fi
+
+# Ensure the user owns the entire home directory
+chown -R ${USER}:${USER} /home/${USER}
