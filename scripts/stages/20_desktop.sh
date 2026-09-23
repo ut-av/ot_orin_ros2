@@ -1,0 +1,208 @@
+# Stage "desktop": the car's touchscreen. Sourced by bootstrap.sh.
+#
+# After power-on the screen logs straight in and shows the car's name, IP
+# addresses and load, plus launcher buttons, upside down to match how the
+# screen is mounted.
+
+stage_desktop() {
+    if [ ! -d /etc/gdm3 ]; then
+        warn "no GNOME desktop on this system; skipping the desktop stage"
+        return 0
+    fi
+    desktop_autologin
+    desktop_conky
+    desktop_launchers
+    desktop_rotation
+    desktop_gnome_settings
+    desktop_tmux
+}
+
+# Files in the car user's home folder are written as that user.
+_user_file() { write_file "$1" "$2" "$TARGET_USER:$TARGET_GROUP"; }
+
+desktop_autologin() {
+    step "Log in automatically on the touchscreen"
+    # There's no keyboard on the car, so the desktop has to come up by itself.
+    # Xorg instead of Wayland: xrandr/xinput (screen rotation) and the gui
+    # pane's DISPLAY=:0 need an X server.
+    write_config /etc/gdm3/custom.conf 644 <<EOF
+# Written by ot_orin_ros2 (scripts/stages/20_desktop.sh).
+[daemon]
+WaylandEnable=false
+AutomaticLoginEnable=true
+AutomaticLogin=$TARGET_USER
+
+[security]
+
+[xdmcp]
+
+[chooser]
+
+[debug]
+EOF
+    if [ "$WROTE" = 1 ]; then
+        needs_reboot "the touchscreen logs in as $TARGET_USER"
+    fi
+}
+
+desktop_conky() {
+    step "Status overlay on the desktop (conky)"
+    # Car name, Wi-Fi and VPN addresses, CPU and RAM, drawn on the wallpaper.
+    # The Wi-Fi address is what you SSH to before the VPN is registered.
+    _user_file "$TARGET_HOME/.config/conky/conky.conf" 644 <<'EOF'
+conky.config = {
+    update_interval = 1,
+    total_run_times = 0,
+    double_buffer = true,
+    own_window = true,
+    own_window_type = 'desktop',
+    own_window_transparent = false,
+    own_window_hints = 'undecorated,below,sticky,skip_taskbar,skip_pager',
+    own_window_title = 'Conky',
+    alignment = 'top_left',
+    gap_x = 80,
+    gap_y = 50,
+    minimum_width = 300, minimum_height = 200,
+    maximum_width = 300,
+    draw_shades = false,
+    draw_outline = false,
+    draw_borders = false,
+    draw_graph_borders = false,
+    default_color = 'white',
+    default_outline_color = 'black',
+    default_shade_color = 'black',
+    use_xft = true,
+    xftalpha = 0.8,
+    font = 'Ubuntu Mono:size=18',
+    override_utf8_locale = true,
+    use_spacer = 'none',
+}
+
+conky.text = [[
+${color grey}${color white}${nodename}
+${color grey}WiFi IP: ${color white}${addr wlP1p1s0}
+${color grey}  WG IP: ${color white}${addr wg0}
+
+${color grey}CPU: ${color white}${cpu}%
+${cpubar 6,180}${color}
+${cpugraph 40,180 000000 ff0000}
+
+${color grey}RAM: ${color white}${mem} / ${memmax}
+${membar 6,180}${color}
+${memgraph 40,180 000000 00ff00}
+]]
+EOF
+    _user_file "$TARGET_HOME/.config/autostart/conky.desktop" 644 <<'EOF'
+[Desktop Entry]
+Type=Application
+Exec=sh -c "sleep 10 && /usr/bin/conky"
+Hidden=false
+NoDisplay=false
+X-GNOME-Autostart-enabled=true
+Name=Conky
+EOF
+}
+
+desktop_launchers() {
+    step "Launcher buttons: car GUI and shutdown"
+    # The sidebar (see desktop_gnome_settings) shows these two buttons.
+    # "UT Automata GUI" runs ut_automata's gui on the touchscreen through
+    # airfield; launch_gui.sh explains how.
+    _user_file "$TARGET_HOME/.local/bin/launch_gui.sh" 755 <"$THIS_DIR/launch_gui.sh"
+    _user_file "$TARGET_HOME/.local/share/applications/car.desktop" 644 <<EOF
+[Desktop Entry]
+Name=UT Automata GUI
+Exec=$TARGET_HOME/.local/bin/launch_gui.sh
+Comment=Launch the UT Automata GUI
+Terminal=true
+Type=Application
+Icon=display-projector
+EOF
+    _user_file "$TARGET_HOME/.local/share/applications/shutdown.desktop" 644 <<'EOF'
+[Desktop Entry]
+Name=Shutdown
+Exec=bash -c 'if zenity --question --text="Are you sure you want to shutdown the computer?" --title="Confirm Shutdown" --width=300; then systemctl poweroff; fi'
+Comment=Shutdown the computer
+Terminal=false
+Type=Application
+Icon=system-shutdown
+EOF
+}
+
+desktop_rotation() {
+    step "Turn the screen upside down"
+    # The screen is mounted upside down on the car. xrandr flips the picture;
+    # the xinput matrix flips the touch input to match.
+    _user_file "$TARGET_HOME/.config/autostart/rotate-display.desktop" 644 <<'EOF'
+[Desktop Entry]
+Type=Application
+Exec=bash -c 'xrandr --output DP-1 --rotate inverted; xinput set-prop "ILITEK ILITEK-TP" "Coordinate Transformation Matrix" -1 0 1 0 -1 1 0 0 1'
+Hidden=false
+X-GNOME-Autostart-enabled=true
+Name=Rotate Display
+EOF
+}
+
+# Wanted GNOME settings as "schema key|value". Each value is written exactly
+# the way `gsettings get` prints it, so the same text serves for checking and
+# for setting.
+GNOME_SETTINGS=(
+    "org.gnome.desktop.session idle-delay|uint32 0"                       # never blank the screen
+    "org.gnome.desktop.screensaver lock-enabled|false"                    # never lock it
+    "org.gnome.desktop.background picture-uri|''"                         # plain black background
+    "org.gnome.desktop.background picture-uri-dark|''"
+    "org.gnome.desktop.background primary-color|'#000000'"
+    "org.gnome.shell favorite-apps|['car.desktop', 'org.gnome.Nautilus.desktop', 'org.gnome.Terminal.desktop', 'shutdown.desktop']"
+    "org.gnome.desktop.notifications show-banners|false"                  # no pop-ups over the car's screen
+    "com.ubuntu.update-notifier no-show-notifications|true"
+)
+
+# gsettings talks to the user's desktop session over D-Bus. Use the running
+# session when there is one, so changes show up right away. Otherwise (first
+# run, or run over SSH before anyone logged in), start a private session bus
+# just for the command; the settings still land in the user's dconf database.
+_gsettings() {
+    local bus="/run/user/$TARGET_UID/bus"
+    if [ -S "$bus" ]; then
+        as_user env DBUS_SESSION_BUS_ADDRESS="unix:path=$bus" gsettings "$@"
+    else
+        as_user dbus-run-session -- gsettings "$@"
+    fi
+}
+
+desktop_gnome_settings() {
+    step "Desktop settings: no screen lock, black background, launcher sidebar, no pop-ups"
+    local entry schema key want have
+    for entry in "${GNOME_SETTINGS[@]}"; do
+        read -r schema key <<<"${entry%%|*}"
+        want=${entry#*|}
+        if ! have=$(_gsettings get "$schema" "$key" 2>/dev/null); then
+            info "skip $schema $key: not on this system"
+            continue
+        fi
+        if [ "$have" = "$want" ]; then
+            ok "$schema $key = $want"
+        else
+            _mark_changed
+            if [ "$CHECK_ONLY" = 1 ]; then
+                info "would set $schema $key to $want (now $have)"
+            else
+                info "+ gsettings set $schema $key \"$want\""
+                _gsettings set "$schema" "$key" "$want" 2>/dev/null ||
+                    warn "couldn't set $schema $key"
+            fi
+        fi
+    done
+}
+
+desktop_tmux() {
+    step "Mouse support in tmux"
+    # Click to pick a pane and scroll back through a pane's output, in the
+    # tmux session that airfield launches.
+    local conf="$TARGET_HOME/.tmux.conf"
+    if grep -qxF 'set -g mouse on' "$conf" 2>/dev/null; then
+        ok "$conf has 'set -g mouse on'"
+    else
+        run_as_user sh -c "echo 'set -g mouse on' >> '$conf'"
+    fi
+}

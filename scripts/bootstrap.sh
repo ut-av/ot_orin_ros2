@@ -1,585 +1,180 @@
 #!/bin/bash
+#
+# Set up a UT-AV F1TENTH car (Jetson Orin Nano) after it has been flashed with
+# JetPack 7.2.1. Run it ON THE CAR, from the car's own account, with sudo:
+#
+#   sudo ./scripts/bootstrap.sh [<car-name>] [options]
+#
+# It covers everything between "freshly flashed" and "scripts/up launches the
+# navigation stack": the operating system, desktop, VPN, Docker, airfield, the
+# roboracer_ws code, the car's hardware, and the build. The README lists what
+# each stage does and the few things left to do by hand.
+#
+# Every step checks first and only acts if something is missing or wrong, so
+# it's safe to run again at any time: on a new car, a half-set-up car, or to
+# repair one. Everything a real run prints is also saved to
+# /var/log/ot_orin_ros2.log.
 
-# Exit on error and print commands
-set -e
-set -x
+set -Eeuo pipefail
 
-# This script is used to set up the Jetson Orin.
-# It is designed to be run on a fresh install of Ubuntu 24.04 LTS on NVIDIA Jetson Orin.
-# It should not depend on any other files as it will be copied to the Jetson Orin via the command line and run there.
+THIS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=config.sh
+source "$THIS_DIR/config.sh"
+# shellcheck source=lib.sh
+source "$THIS_DIR/lib.sh"
 
-THISDIR=$(dirname "$0")
-USER=orin
-export DISPLAY=:0
+ALL_STAGES=(system desktop vpn docker airfield workspace hardware build)
+LOG=/var/log/ot_orin_ros2.log
 
-# Wireless network and password
-WIRELESS_NETWORK="utexas-iot"
-WIRELESS_PASSWORD="REDACTED_WIFI_PSK"
-# Only run on Ubuntu 24.04 on NVIDIA Jetson Orin
-EXPECTED_RELEASE_PREFIX="Ubuntu 24.04"
-EXPECTED_ARCH="aarch64"
+usage() {
+    cat <<EOF
+Usage: sudo $0 [<car-name>] [options]
 
-# Check if the user is root
-if [ "$(id -u)" != "0" ]; then
-    echo "This script must be run as root"
-    exit 1
-fi
+  <car-name>     utavXX or atXX. Sets the hostname and the VPN address. Optional
+                 when the hostname or the login account already has that form.
+  --check        change nothing, only report what would change
+  --only a,b     run only these stages
+  --skip a,b     run every stage except these
+  --update       also move airfield and its recipes to the newest commit of their
+                 branch, and rebuild the ROS packages
+  --user NAME    the car's login account (default: the account that ran sudo)
 
-# Check if the system is Ubuntu 24.04
-if ! lsb_release -d | grep -q "$EXPECTED_RELEASE_PREFIX"; then
-    echo "This script is only supported on Ubuntu 24.04 LTS"
-    echo "Current release: $(lsb_release -d | awk '{print $2}')"
-    exit 1
-fi
-# Check if the system is aarch64
-if [ "$(uname -m)" != "$EXPECTED_ARCH" ]; then
-    echo "This script is only supported on aarch64"
-    echo "Current architecture: $(uname -m)"
-    exit 1
-fi
-
-# require the hostname as an argument
-if [ -z "$1" ]; then
-    echo "Usage: $0 <hostname>"
-    exit 1
-fi
-
-# reset the time using wget and google.com
-date -s "$(wget -qSO- --max-redirect=0 google.com 2>&1 | grep Date: | cut -d' ' -f5-8)Z"
-
-# update all dependencies and install required packages
-apt update && apt upgrade -y
-
-# install jetpack
-apt install -y nvidia-jetpack
-
-# install tools
-apt install -y dnsutils
-
-# install dependencies, will fail the first run without internet
-${THISDIR}/system_deps.sh || true
-
-# install the set-time service to set the time on boot
-${THISDIR}/install_set_time.sh || true
-
-# install the jetson-clocks service to set max performance on boot
-${THISDIR}/install_jetson_clocks.sh || true
-
-# Idempotent set passwordless sudo for the orin
-if [ ! -f /etc/sudoers.d/orin ]; then
-    echo "orin ALL=(ALL) NOPASSWD: ALL" | tee /etc/sudoers.d/orin
-    chmod 0440 /etc/sudoers.d/orin
-fi
-
-
-# Disable systemd-networkd-wait-online for all interfaces except wlP1p1s0 to speed up boot
-mkdir -p /etc/systemd/network
-cat > /etc/systemd/network/99-disable-wait-online.network <<EOF
-# Disable wait-online for all interfaces
-[Match]
-Name=*
-
-[Link]
-RequiredForOnline=no
-
+Stages, in order: ${ALL_STAGES[*]}
 EOF
-
-# Enable wait-online for the wireless interface
-cat > /etc/systemd/network/01-wifi-wait-online.network <<EOF
-# Enable wait-online for wireless interface
-[Match]
-Name=wlP1p1s0
-
-[Link]
-RequiredForOnline=yes
-
-EOF
-
-# Stop and disable Apport service
-sudo systemctl stop apport.service 2>/dev/null
-sudo systemctl disable apport.service 2>/dev/null
-
-# Disable Apport in config file
-if [ -f /etc/default/apport ]; then
-    sudo sed -i 's/^enabled=.*/enabled=0/' /etc/default/apport
-    echo "Set enabled=0 in /etc/default/apport"
-else
-    echo "/etc/default/apport not found, skipping..."
-fi
-
-# Disable Whoopsie (if installed)
-if systemctl list-unit-files | grep -q whoopsie; then
-    sudo systemctl stop whoopsie.service 2>/dev/null
-    sudo systemctl disable whoopsie.service 2>/dev/null
-    echo "Disabled Whoopsie (error reporting uploader)"
-fi
-
-# Configure systemd-resolved with robust DNS servers (idempotent)
-echo "Configuring DNS for robustness..."
-RESOLVED_CONF="/etc/systemd/resolved.conf"
-if [ ! -f "${RESOLVED_CONF}.bak" ]; then
-    cp "$RESOLVED_CONF" "${RESOLVED_CONF}.bak"
-fi
-
-# Create a robust DNS configuration with fallback servers
-cat > "$RESOLVED_CONF" <<'EOF'
-[Resolve]
-# Primary DNS servers (Google and Cloudflare)
-DNS=8.8.8.8 8.8.4.4 1.1.1.1 1.0.0.1
-# Fallback DNS servers
-FallbackDNS=8.8.8.8 8.8.4.4 1.1.1.1 1.0.0.1
-# Enable DNSSEC with best-effort mode (don't fail if DNSSEC validation fails)
-DNSSEC=no
-# DNS-over-TLS support
-#DNSOverTLS=no
-# Multicast DNS support
-MulticastDNS=yes
-# LLMNR support (Link-Local Multicast Name Resolution)
-LLMNR=yes
-# Number of retries for DNS queries
-DNSStubListener=yes
-EOF
-
-# Restart systemd-resolved to apply changes
-systemctl restart systemd-resolved
-echo "DNS configuration updated and systemd-resolved restarted"
-
-# Verify DNS is working with retries
-echo "Testing DNS resolution..."
-for i in {1..5}; do
-    if nslookup google.com >/dev/null 2>&1; then
-        echo "DNS is working properly (attempt $i)"
-        break
-    elif [ $i -lt 5 ]; then
-        echo "DNS not responding yet (attempt $i/5), waiting..."
-        sleep 2
-    else
-        echo "Warning: DNS may not be fully operational after 5 attempts"
-    fi
-done
-
-# if the current hostname is not the same as the argument, set the hostname
-HOSTNAME="$1"
-if [ "$(hostname)" != "$1" ]; then
-    echo "Setting hostname to $1"
-    hostnamectl set-hostname "$1"
-fi
-
-# get the wireless interface name
-WIRELESS_INTERFACE=$(ip link show | grep "wl" | awk '{print $2}' | cut -d ':' -f 1)
-
-# connect to the wireless network
-# this will create or modify the configuration file in /etc/NetworkManager/system-connections/
-if [ -n "$WIRELESS_NETWORK" ]; then
-    # Check if connection profile already exists
-    if ! nmcli connection show "$WIRELESS_NETWORK" >/dev/null 2>&1; then
-        echo "Creating persistent connection profile for $WIRELESS_NETWORK"
-        # Create a persistent connection profile
-        nmcli connection add \
-            type wifi \
-            con-name "$WIRELESS_NETWORK" \
-            ifname "$WIRELESS_INTERFACE" \
-            ssid "$WIRELESS_NETWORK" \
-            wifi-sec.key-mgmt wpa-psk \
-            wifi-sec.psk "$WIRELESS_PASSWORD" \
-            connection.autoconnect yes
-    else
-        echo "Connection profile for $WIRELESS_NETWORK already exists"
-    fi
-    
-    # Check if already connected to the target network
-    CURRENT_NETWORK=$(nmcli -t -f NAME,TYPE,DEVICE connection show --active | grep "$WIRELESS_INTERFACE" | head -1 | cut -d: -f1 || true)
-    if [ "$CURRENT_NETWORK" != "$WIRELESS_NETWORK" ]; then
-        if [ -z "$CURRENT_NETWORK" ]; then
-            echo "No active WiFi connection found; connecting to $WIRELESS_NETWORK"
-            nmcli connection up "$WIRELESS_NETWORK" || echo "nmcli connection up failed (may already be connected)"
-            sleep 2
-        else
-            echo "Already connected to a working WiFi network ($CURRENT_NETWORK); skipping connection to $WIRELESS_NETWORK"
-        fi
-    else
-        echo "Already connected to $WIRELESS_NETWORK"
-    fi
-fi
-
-
-# Write the config ~/.config/conky/conky.conf
-echo "Creating Conky config directory"
-# Create configs as $USER
-sudo -u "$USER" mkdir -p /home/${USER}/.config/conky
-sudo -u "$USER" cat > /home/${USER}/.config/conky/conky.conf <<'EOF'
-conky.config = {
-    update_interval = 1,
-    total_run_times = 0,
-    double_buffer = true,
-    own_window = true,
-    own_window_type = 'desktop',
-    own_window_transparent = false,
-    own_window_hints = 'undecorated,below,sticky,skip_taskbar,skip_pager',
-    own_window_title = 'Conky',
-    alignment = 'top_left',
-    gap_x = 80,
-    gap_y = 50,
-    minimum_width = 300, minimum_height = 200,
-    maximum_width = 300,
-    draw_shades = false,
-    draw_outline = false,
-    draw_borders = false,
-    draw_graph_borders = false,
-    default_color = 'white',
-    default_outline_color = 'black',
-    default_shade_color = 'black',
-    use_xft = true,
-    xftalpha = 0.8,
-    font = 'Ubuntu Mono:size=18',
-    override_utf8_locale = true,
-    use_spacer = 'none',
 }
 
-conky.text = [[
-${color grey}${color white}${nodename}
-${color grey}WiFi IP: ${color white}${addr wlP1p1s0}
-${color grey}  WG IP: ${color white}${addr wg0}
+ORIG_ARGS=("$@")
+CAR_NAME=""
+ONLY=""
+SKIP=""
+UPDATE=0
+TARGET_USER="${SUDO_USER:-}"
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --check)   CHECK_ONLY=1 ;;
+        --update)  UPDATE=1 ;;
+        --only)    ONLY=${2:?--only needs a list of stages}; shift ;;
+        --only=*)  ONLY=${1#*=} ;;
+        --skip)    SKIP=${2:?--skip needs a list of stages}; shift ;;
+        --skip=*)  SKIP=${1#*=} ;;
+        --user)    TARGET_USER=${2:?--user needs an account name}; shift ;;
+        --user=*)  TARGET_USER=${1#*=} ;;
+        -h|--help) usage; exit 0 ;;
+        -*)        usage >&2; die "unknown option: $1" ;;
+        *)         [ -z "$CAR_NAME" ] || die "more than one car name given: $CAR_NAME, $1"
+                   CAR_NAME=$1 ;;
+    esac
+    shift
+done
 
-${color grey}CPU: ${color white}${cpu}%
-${cpubar 6,180}${color}
-${cpugraph 40,180 000000 ff0000}
+for s in ${ONLY//,/ } ${SKIP//,/ }; do
+    [[ " ${ALL_STAGES[*]} " == *" $s "* ]] || die "unknown stage '$s'. Stages: ${ALL_STAGES[*]}"
+done
 
-${color grey}RAM: ${color white}${mem} / ${memmax}
-${membar 6,180}${color}
-${memgraph 40,180 000000 00ff00}
-]]
-EOF
+selected() {
+    if [ -n "$ONLY" ]; then [[ ",$ONLY," == *",$1,"* ]]; else [[ ",$SKIP," != *",$1,"* ]]; fi
+}
 
-# Start Conky on boot via ~/.config/autostart/conky.desktop
-sudo -u "$USER" mkdir -p /home/${USER}/.config/autostart
-sudo -u "$USER" cat > /home/${USER}/.config/autostart/conky.desktop <<EOF
-[Desktop Entry]
-Type=Application
-Exec=sh -c "sleep 10 && /usr/bin/conky"
-Hidden=false
-NoDisplay=false
-X-GNOME-Autostart-enabled=true
-Name=Conky
-EOF
+[ "$(id -u)" = 0 ] || die "Run this with sudo: sudo $0 ${ORIG_ARGS[*]}"
 
-# Create a shutdown shortcut for the sidebar
-sudo -u "$USER" mkdir -p /home/${USER}/.local/share/applications/
-sudo -u "$USER" cat > /home/${USER}/.local/share/applications/shutdown.desktop <<EOF
-[Desktop Entry]
-Name=Shutdown
-Exec=bash -c 'if zenity --question --text="Are you sure you want to shutdown the computer?" --title="Confirm Shutdown" --width=300; then systemctl poweroff; fi'
-Comment=Shutdown the computer
-Terminal=false
-Type=Application
-Icon=system-shutdown
-EOF
+main() {
+    trap 'echo "ERROR: command failed (exit $?) at ${BASH_SOURCE[0]##*/}:$LINENO during: ${CURRENT_STEP:-preflight}" >&2' ERR
 
-# Create a sidebar shortcut for launch the gui app within the container
-# Copy the launch script to the system
-mkdir -p /home/${USER}/.local/bin/
-cp "${THISDIR}/launch_gui.sh" /home/${USER}/.local/bin/launch_gui.sh
-chmod +x /home/${USER}/.local/bin/launch_gui.sh
-chown ${USER}:${USER} /home/${USER}/.local/bin/launch_gui.sh
+    section "Preflight"
 
-# Create the desktop entry that calls the launch script
-sudo -u "$USER" mkdir -p /home/${USER}/.local/share/applications/
-sudo -u "$USER" cat > /home/${USER}/.local/share/applications/car.desktop <<EOF
-[Desktop Entry]
-Name=UT Automata GUI
-Exec=/home/orin/.local/bin/launch_gui.sh
-Comment=Launch the UT Automata GUI
-Terminal=true
-Type=Application
-Icon=display-projector
-EOF
-
-# run the gsettings commands as the $USER to disable screen lock, set black background, set favorites, and add desktop shortcuts
-sudo -u "$USER" "$THISDIR/gsettings.sh"
-
-# Flip landscape display and set touch correctly
-sudo -u "$USER" mkdir -p /home/${USER}/.config/autostart
-sudo -u "$USER" cat > /home/${USER}/.config/autostart/rotate-display.desktop <<EOF
-[Desktop Entry]
-Type=Application
-Exec=bash -c 'xrandr --output DP-1 --rotate inverted; xinput set-prop "ILITEK ILITEK-TP" "Coordinate Transformation Matrix" -1 0 1 0 -1 1 0 0 1'
-Hidden=false
-X-GNOME-Autostart-enabled=true
-Name=Rotate Display
-EOF
-
-# Ensure wireguard kernel module is loaded
-if modinfo wireguard >/dev/null 2>&1; then
-    modprobe wireguard || true
-fi
-
-# Setup wireguard (idempotent)
-DEVICE_ID=$(echo "$HOSTNAME" | grep -o '[0-9]*$')
-# Handle empty device ID (no numbers found)
-if [ -z "$DEVICE_ID" ]; then
-    echo "Warning: No numeric ID found in hostname '$HOSTNAME', using 00"
-    DEVICE_ID="00"
-fi
-
-# Ensure device ID is two digits (pad with leading zero if necessary)
-if [ ${#DEVICE_ID} -eq 1 ]; then
-    DEVICE_ID="0${DEVICE_ID}"
-fi
-
-
-WG_IP_ADDRESS=""
-if [[ "$HOSTNAME" =~ ^utav[0-9]+$ ]]; then
-    # utavXX -> 10.1.0.XX (e.g., utav13 -> 10.1.0.113)
-    WG_IP_ADDRESS=10.1.0.1${DEVICE_ID}/24
-elif [[ "$HOSTNAME" =~ ^at[0-9]+$ ]]; then
-    # atXX -> 10.1.0.6X (starting at 60 for at01, 61 for at02, etc.)
-    ALPHA_IP=$((59 + 10#${DEVICE_ID}))
-    WG_IP_ADDRESS=10.1.0.${ALPHA_IP}/24
-else
-    echo "Hostname $HOSTNAME does not match expected patterns; WG IP is unset"
-fi
-WG_ROOT=/etc/wireguard
-mkdir -p "$WG_ROOT"
-
-# Generate keys if they don't exist
-if [ ! -s "$WG_ROOT/wg-private.key" ] || [ ! -s "$WG_ROOT/wg-public.key" ]; then
-    echo "Generating new Wireguard keys..."
-    cd "$WG_ROOT"
-    umask 077
-    wg genkey | tee wg-private.key | wg pubkey > wg-public.key
-fi
-
-# Check if config needs update
-CURRENT_WG_IP=""
-if [ -f "$WG_ROOT/wg0.conf" ]; then
-    CURRENT_WG_IP=$(grep "Address =" "$WG_ROOT/wg0.conf" | awk '{print $3}')
-fi
-
-if [ "$CURRENT_WG_IP" == "$WG_IP_ADDRESS" ]; then
-    echo "Wireguard config already up-to-date; skipping generation"
-else
-    echo "Updating Wireguard config with new IP: $WG_IP_ADDRESS"
-    cat > "$WG_ROOT/wg0.conf" <<EOF
-[Interface]
-Address = $WG_IP_ADDRESS
-PrivateKey = $(cat $WG_ROOT/wg-private.key)
-
-[Peer]
-PublicKey = AANZBeRHBxUGO1W6Flq63ThnlJlxT93XNuGtqiwPz1w=
-AllowedIPs = 10.0.0.0/24,10.1.0.0/16,10.2.0.0/16,10.3.0.0/16 # routes all traffic from 10.0.0.[0-255] and 10.[1-3].[0-255].[0-255].
-# Use DNS host lookups for regular clients:
-Endpoint = robofleet.csres.utexas.edu:51820
-# Use the following line instead of the above on robots, to bypass host lookups:
-# Endpoint = 128.83.143.97:51820
-PersistentKeepalive = 10
-EOF
-fi
-
-# Force wg-quick to use wireguard-go userspace implementation
-mkdir -p /etc/systemd/system/wg-quick@wg0.service.d
-cat > /etc/systemd/system/wg-quick@wg0.service.d/override.conf <<EOF
-[Service]
-Environment=WG_QUICK_USERSPACE_IMPLEMENTATION=wireguard-go
-EOF
-systemctl daemon-reload
-
-# Ensure the service is enabled and started (idempotent)
-if systemctl is-enabled --quiet wg-quick@wg0; then
-    echo "wg-quick@wg0 already enabled"
-else
-    systemctl enable wg-quick@wg0
-fi
-
-if systemctl is-active --quiet wg-quick@wg0; then
-    systemctl restart wg-quick@wg0
-else
-    systemctl start wg-quick@wg0
-fi
-
-echo "========================================"
-echo "Register the wireguard peer with the following information:"
-echo "          IP: $WG_IP_ADDRESS"
-echo "  Public Key: $(cat $WG_ROOT/wg-public.key)"
-echo "========================================"
-
-# Install jetson-stats
-if [ command -v jtop >/dev/null 2>&1 ]; then
-    echo "jetson-stats already installed; skipping"
-else
-    apt-get install -y python3-pip
-fi
-
-# Enable MAXN_SUPER mode by editing /etc/nvpmodel.conf setting < PM_CONFIG DEFAULT=0 >
-# backup /etc/nvpmodel.conf if there is not already a backup
-if [ ! -f /etc/nvpmodel.conf.bak ]; then
-    cp /etc/nvpmodel.conf /etc/nvpmodel.conf.bak
-fi
-# Update the configuration
-sed -i 's/PM_CONFIG DEFAULT=1/PM_CONFIG DEFAULT=2/' /etc/nvpmodel.conf
-
-# Overwrite /etc/gdm3/custom.conf with a known, idempotent content
-CUSTOM_CONF="/etc/gdm3/custom.conf"
-NEW_CONTENT=$(mktemp)
-cat > "$NEW_CONTENT" <<'EOF'
-[daemon]
-# Uncomment the line below to force the login screen to use Xorg
-WaylandEnable=false
-
-# Enabling automatic login
-AutomaticLoginEnable=true
-AutomaticLogin=orin
-
-# Enabling timed login
-#  TimedLoginEnable = true
-#  TimedLogin = user1
-#  TimedLoginDelay = 10
-
-[security]
-
-[xdmcp]
-
-[chooser]
-
-[debug]
-# Uncomment the line below to turn on debugging
-# More verbose logs
-# Additionally lets the X server dump core if it crashes
-#Enable=true
-EOF
-
-if [ -f "$CUSTOM_CONF" ]; then
-    if [ ! -f "$CUSTOM_CONF.bak" ]; then
-        echo "Backing up $CUSTOM_CONF to $CUSTOM_CONF.bak..."
-        cp "$CUSTOM_CONF" "$CUSTOM_CONF.bak"
-    else
-        echo "Backup $CUSTOM_CONF.bak already exists"
+    # --- Whose car is this? -------------------------------------------------
+    # The login account made when the car was flashed: utavXX by convention
+    # (utav19 predates that and is `orin`). Its home folder gets the workspace.
+    if [ -z "$TARGET_USER" ] || [ "$TARGET_USER" = root ]; then
+        die "Can't tell which account is the car's. Run with sudo from that account, or pass --user NAME."
     fi
-fi
+    TARGET_HOME=$(getent passwd "$TARGET_USER" | cut -d: -f6)
+    [ -n "$TARGET_HOME" ] || die "no account named $TARGET_USER"
+    TARGET_UID=$(id -u "$TARGET_USER")
+    TARGET_GROUP=$(id -gn "$TARGET_USER")
+    WS_DIR="$TARGET_HOME/$WS_NAME"
+    ok "account: $TARGET_USER (home $TARGET_HOME)"
 
+    # --- Is this the hardware and OS these scripts were written for? --------
+    # shellcheck source=/dev/null
+    . /etc/os-release
+    [ "${VERSION_ID:-}" = 24.04 ] || die "expects Ubuntu 24.04 (JetPack 7.2); this is ${PRETTY_NAME:-unknown}"
+    [ "$(uname -m)" = aarch64 ] || die "expects a Jetson (aarch64); this is $(uname -m)"
 
-# Replace the file only if content differs (keeps operation idempotent)
-if [ -f "$CUSTOM_CONF" ] && sudo cmp -s "$NEW_CONTENT" "$CUSTOM_CONF"; then
-    echo "$CUSTOM_CONF already up-to-date"
-    rm -f "$NEW_CONTENT"
-else
-    mv "$NEW_CONTENT" "$CUSTOM_CONF" && echo "Wrote $CUSTOM_CONF"
-fi
-
-# Disable DNS for openssh to make the boot time faster
-if [ -f /etc/ssh/sshd_config ]; then
-    if grep -q "^UseDNS no" /etc/ssh/sshd_config; then
-        echo "UseDNS already set to no in /etc/ssh/sshd_config"
-    elif grep -q "^#.*UseDNS" /etc/ssh/sshd_config; then
-        echo "Uncommenting and setting UseDNS no in /etc/ssh/sshd_config"
-        cp /etc/ssh/sshd_config /etc/ssh/sshd_config.bak
-        sed -i 's/^#.*UseDNS.*/UseDNS no/' /etc/ssh/sshd_config
-        systemctl restart sshd
+    # JetPack 7.2.x is L4T 39.2.x. The fleet is on one exact point release,
+    # because the base image built in the build stage copies the car's exact
+    # L4T version, and roboracer_ws's airfield.yaml names that image.
+    local l4t
+    l4t=$(dpkg-query -W -f='${Version}' nvidia-l4t-core 2>/dev/null || true)
+    L4T_RELEASE=${l4t%%-*}
+    case "$L4T_RELEASE" in
+        39.2.*) ;;
+        "")     die "nvidia-l4t-core isn't installed: is this a flashed Jetson?" ;;
+        *)      die "expects JetPack 7.2.x (L4T 39.2.x); this car has L4T $L4T_RELEASE" ;;
+    esac
+    if [ "$L4T_RELEASE" = "$FLEET_L4T_RELEASE" ]; then
+        ok "L4T $L4T_RELEASE (the fleet's JetPack)"
     else
-        echo "Setting UseDNS no in /etc/ssh/sshd_config"
-        cp /etc/ssh/sshd_config /etc/ssh/sshd_config.bak
-        echo "UseDNS no" >> /etc/ssh/sshd_config
-        systemctl restart sshd
+        warn "L4T $L4T_RELEASE, but the fleet is on $FLEET_L4T_RELEASE. The build stage will make a base image the project doesn't ask for."
     fi
+
+    # --- The car's name -----------------------------------------------------
+    if [ -z "$CAR_NAME" ]; then
+        if [[ "$(hostname)" =~ ^(utav|at)[0-9]+$ ]]; then
+            CAR_NAME=$(hostname)
+        elif [[ "$TARGET_USER" =~ ^(utav|at)[0-9]+$ ]]; then
+            CAR_NAME=$TARGET_USER
+        else
+            die "Give the car's name, e.g.: sudo $0 utav01"
+        fi
+    fi
+    [[ "$CAR_NAME" =~ ^[a-z0-9-]+$ ]] || die "car name '$CAR_NAME' isn't a valid hostname"
+    ok "car name: $CAR_NAME"
+
+    if [ "$(date +%Y)" -lt 2025 ]; then
+        warn "the clock says $(date). The system stage fixes it; downloads fail until then."
+    fi
+    [ "$CHECK_ONLY" = 1 ] && info "--check: nothing will be changed"
+
+    local stage
+    for stage in "${ALL_STAGES[@]}"; do
+        selected "$stage" || continue
+        # shellcheck source=/dev/null
+        source "$THIS_DIR"/stages/*_"$stage".sh
+        section "Stage: $stage"
+        "stage_$stage"
+    done
+
+    section "Summary"
+    if [ ${#CHANGED_STEPS[@]} -eq 0 ]; then
+        ok "Nothing to change: this car is set up."
+    else
+        if [ "$CHECK_ONLY" = 1 ]; then echo "Steps that would change something:"; else echo "Steps that changed something:"; fi
+        printf '   - %s\n' "${CHANGED_STEPS[@]}"
+    fi
+    if [ ${#REBOOT_REASONS[@]} -gt 0 ]; then
+        echo
+        echo "Reboot when it's convenient (sudo reboot):"
+        printf '%s\n' "${REBOOT_REASONS[@]}" | sort -u | sed 's/^/   - /'
+    fi
+    if [ ${#TODO[@]} -gt 0 ]; then
+        echo
+        echo "Still to do by hand:"
+        local i=1 t
+        for t in "${TODO[@]}"; do printf '   %d. %s\n' "$i" "$t"; i=$((i + 1)); done
+    fi
+    if [ ${#REMINDERS[@]} -gt 0 ]; then
+        echo
+        echo "Once per car (skip what's already done):"
+        printf '   - %s\n' "${REMINDERS[@]}"
+    fi
+    echo
+    echo "To launch the car: cd ~/$WS_NAME && scripts/up"
+}
+
+# Show everything on screen, and for a real run also append it to the log.
+if [ "$CHECK_ONLY" = 1 ]; then
+    main 2>&1
 else
-    echo "/etc/ssh/sshd_config not found"
+    main 2>&1 | tee -a "$LOG"
 fi
-
-# ensure docker is installed
-if command -v docker >/dev/null 2>&1; then
-    echo "Docker already installed"
-else
-    apt-get install -y docker-ce
-fi
-
-# Add user to docker group if not already a member
-if id -nG "$USER" | grep -qw docker; then
-    echo "User $USER is already in docker group"
-else
-    usermod -aG docker "$USER" && echo "Added $USER to docker group"
-fi
-
-# Add user to i2c group if not already a member
-if id -nG "$USER" | grep -qw i2c; then
-    echo "User $USER is already in i2c group"
-else
-    usermod -aG i2c "$USER" && echo "Added $USER to i2c group"
-fi
-
-# Add user to dialout group if not already a member
-if id -nG "$USER" | grep -qw dialout; then
-    echo "User $USER is already in dialout group"
-else
-    usermod -aG dialout "$USER" && echo "Added $USER to dialout group"
-fi
-
-# Set up swap
-sudo fallocate -l 16G /swapfile
-sudo chmod 600 /swapfile
-sudo mkswap /swapfile
-sudo swapon /swapfile
-free -h
-sudo cp /etc/fstab /etc/fstab.bak
-echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
-
-# Set the wired ethernet to the static ip 192.168.0.1 to connect with the hokuyo which has ip 192.168.0.10
-# Configure routing to ensure the wired interface is only used for Hokuyo traffic (192.168.0.10)
-# All other traffic goes through WiFi
-# Auto-detect the wired ethernet interface (handle both enP8p1s0 and eno1 naming schemes)
-WIRED_INTERFACE=$(ip link show | grep -E "^[0-9]+: (enP8p1s0|eno1)" | awk -F': ' '{print $2}' | head -1)
-if [ -z "$WIRED_INTERFACE" ]; then
-    echo "Warning: Could not auto-detect wired ethernet interface"
-    echo "Available interfaces:"
-    ip link show | grep "^[0-9]:" | awk -F': ' '{print $2}'
-    WIRED_INTERFACE="enP8p1s0"  # fallback to default
-    echo "Using fallback interface: $WIRED_INTERFACE"
-fi
-echo "Configuring wired interface: $WIRED_INTERFACE for Hokuyo connection"
-
-# Configure the wired interface with static IP for Hokuyo connection
-# Use ip commands directly instead of netplan to avoid breaking existing WiFi connections
-echo "Configuring static IP on $WIRED_INTERFACE for Hokuyo connection..."
-
-# Check if interface exists before configuring
-if ip link show "$WIRED_INTERFACE" >/dev/null 2>&1; then
-    # Bring up the interface if it's down
-    ip link set "$WIRED_INTERFACE" up 2>/dev/null || true
-    
-    # Remove any existing addresses on this interface
-    ip addr flush dev "$WIRED_INTERFACE" 2>/dev/null || true
-    
-    # Add the static IP address
-    ip addr add 192.168.0.1/32 dev "$WIRED_INTERFACE" 2>/dev/null || true
-    
-    echo "Static IP configuration applied to $WIRED_INTERFACE"
-else
-    echo "Warning: $WIRED_INTERFACE not found, skipping configuration"
-fi
-
-# Also configure via netplan for persistence across reboots
-mkdir -p /etc/netplan
-NETPLAN_FILE="/etc/netplan/01-netcfg.yaml"
-NETPLAN_CONTENT=$(cat <<EOF
-network:
-    version: 2
-    renderer: NetworkManager
-    ethernets:
-        $WIRED_INTERFACE:
-            dhcp4: no
-            addresses: 
-                - 192.168.0.1/24
-EOF
-)
-
-# Only update if the file doesn't exist or content differs
-if [ ! -f "$NETPLAN_FILE" ] || ! grep -q "192.168.0.1/24" "$NETPLAN_FILE"; then
-    echo "$NETPLAN_CONTENT" > "$NETPLAN_FILE"
-    sudo chown root:root "$NETPLAN_FILE"
-    sudo chmod 600 "$NETPLAN_FILE"
-    # Don't run netplan apply - let NetworkManager handle it
-    echo "Netplan configuration written (will be applied by NetworkManager on next boot)"
-else
-    echo "Netplan configuration already up-to-date"
-fi
-
-# Ensure the user owns the entire home directory
-chown -R ${USER}:${USER} /home/${USER}

@@ -1,12 +1,13 @@
-# Bringup
+# Bringup: flashing a new car
 
-This document describes the steps to bringup the Jetson Orin Nano from first firmware flashing to a complete Linux environment.
+This covers flashing a new car's Jetson Orin Nano with JetPack 7.2.1. After
+the flash, [scripts/bootstrap.sh](../README.md) sets up everything else.
 
-## Host Machine Setup
+## Host machine setup
 
-> Start by setting up the host machine to be able to flash the Jetson Orin Nano.
+Flashing needs an x86 Ubuntu machine with NVIDIA's SDK Manager.
 
-- Install SDK Manager via apt:
+- Install SDK Manager:
 ```
 wget https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/x86_64/cuda-keyring_1.1-1_all.deb
 sudo dpkg -i cuda-keyring_1.1-1_all.deb
@@ -14,101 +15,71 @@ sudo apt-get update
 sudo apt-get -y install sdkmanager
 ```
 
-- Install python-is-python3:
+- Install python-is-python3 and jq:
 ```
-sudo apt install -y python-is-python3
-```
-
-- Install jq:
-```
-sudo apt install -y jq
+sudo apt install -y python-is-python3 jq
 ```
 
-- Disable UFW:
+- Disable the firewall, which blocks the flashing tools:
 ```
-sudo ufw down
-```
-
-- Generate an SSH key for the host computer.
-```
-ssh-keygen -t rsa -b 4096 -f ~/.ssh/id_rsa -N ""
+sudo ufw disable
 ```
 
-- Configure SSH for the Jetson Orin.
+- If you don't have an SSH key yet, make one. `remote_setup.sh` copies it to the car:
 ```
-tee $HOME/.ssh/config <<EOF
-Host orin
-  ForwardAgent yes
-  HostName 192.168.55.1
-  User amrl_user
-  IdentityFile ~/.ssh/id_rsa
-EOF
+ssh-keygen -t ed25519
 ```
 
-## Flashing Orin Firmware
+## Flashing
 
-- Connect a Jumper between FC_RED and GND.
+- Connect a jumper between FC_REC and GND (force recovery mode).
 
-- Connect USB-C to host computer.
+- Connect the USB-C port to the host machine.
 
-- Start SDK Manager on host computer.
+- Start SDK Manager on the host machine:
 ```
 sdkmanager &
 ```
 
-- Insert SDCard or NVME Disk into the Jetson Orin.
+- Insert the SD card or NVMe disk into the Jetson.
 
-- Plug the circular power plug into the Jetson Orin.
+- Plug the round power plug into the Jetson.
 
-- Configure Jetson Orin Software with sdkmanager  :
+- Configure the flash in SDK Manager:
   - Step 1:
-    - Target Hardware Orin Nano [8GB developer Kit]
-    - JetPack 7.2
+    - Target hardware: Jetson Orin Nano [8GB developer kit]
+    - JetPack 7.2.1 (the whole fleet has to be on the same JetPack; see the README)
     - DeepStream
     - GXF Runtime
   - Step 2:
-    - Click all checkboxes, including Jetson Platform Services
-    - Accept terms of service
+    - Check all the boxes, including Jetson Platform Services
+    - Accept the terms of service
   - Step 3:
     - Choose Pre-Config
-    - Username: amrl_user
-    - Password: amrl_user
-    - Choose storage
+    - Username: `utavXX`, the car's two-digit number (car 1 is `utav01`)
+    - Password: `orin`
+    - Choose the storage
     - Click Flash
 
-- Once the initial flash completes, the board will boot. Login to the desktop once the Orin has booted and let the SDK Manager install the necessary packages by clicking “Continue”.
+- Once the flash finishes, the Jetson boots. Log in on its desktop, then click
+  "Continue" in SDK Manager so it installs JetPack's SDK components.
 
-- At this point, the SDK Manager may be complaining that there was an error, such as no internet connection. This is because the Jetson Orin is not connected to the internet. Run the Linux Setup next then hit continue after the machine is configured.
-
-## Linux Setup
-
-> Now we will set up the Linux environment on the Jetson Orin.
-
-- Keep the USB-C connected to the host computer, this provides a network connection to the Jetson Orin that we can use to SSH from the host computer into the Jetson Orin and set up the Linux environment.
-
-- SSH into the Jetson Orin from the host computer.
+- SDK Manager may report an error at this point, such as no internet
+  connection, because the Jetson isn't on a network yet. Put it on Wi-Fi from
+  the host machine, over the USB-C cable. Run this from this repo:
 ```
-ssh orin
+./scripts/remote_setup.sh utav01 -- --only system
 ```
+  Then click "Retry" in SDK Manager, and "Finish and Exit" when it's done.
 
-> The first time you SSH into the Jetson Orin, you will be prompted to accept the SSH key and be required to enter the password "amrl_user". Subsequent logins should be automatic as we'll copy the ssh key to the Jetson Orin.
+- Remove the FC_REC jumper.
 
-- Run the bootstrap script, be sure to replace "utav12" with the name of the Jetson Orin.
+## Next: set up the car
+
+Run the whole setup, from this machine over USB:
 ```
-./scripts/remote_setup.sh utav12
+./scripts/remote_setup.sh utav01
 ```
-
-- Once the bootstrap script completes, it should be connected to the internet and you can click retry in the SDK Manager. Once it is done you can click "Finish and Exit" to complete the Linux Setup.
-
-- You can now SSH into the Jetson Orin from another networked computer. In order to add your SSH key to the Jetson Orin, run the following command on the host computer, replace `utav12` with the name of the Jetson Orin:
-
-```
-ssh-copy-id utav12
-```
-
-Then you can run `ssh utav12` to login to the Jetson Orin.
-
-
-## Linux Dependencies
-
-- Install the linux dependencies.
+Or, now that the car is on Wi-Fi, run it on the car itself (see the
+[README](../README.md)). To find its Wi-Fi address, run
+`ssh utav01@192.168.55.1 hostname -I`.
