@@ -120,7 +120,7 @@ system_mac_addresses() {
     done
 
     if [ -n "$wifi_borrowed" ]; then
-        todo "This car's Wi-Fi was using another device's MAC address ($wifi_borrowed). From the next reboot it uses its own${wifi_own:+, $wifi_own}. If it can't get on $WIFI_SSID after that, register its own address for $WIFI_SSID."
+        todo "This car's Wi-Fi was using another device's MAC address ($wifi_borrowed). From the next reboot it uses its own${wifi_own:+, $wifi_own}. If it can't get on $WIFI_SSID after that, register its own address for $WIFI_SSID. See $DOCS_URL/hardware/car_bringup/#mac-addresses"
     fi
 }
 

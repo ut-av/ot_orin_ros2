@@ -79,6 +79,6 @@ EOF
         ok "connected to robofleet"
     else
         warn "no handshake with robofleet yet"
-        todo "Register this car on robofleet, if it isn't already: address ${address%/*}, public key $(cat "$dir/wg-public.key" 2>/dev/null || echo '(generated on the real run)'). Once registered, 'sudo wg show' lists a 'latest handshake'."
+        todo "Register this car on robofleet, if it isn't already: address ${address%/*}, public key $(cat "$dir/wg-public.key" 2>/dev/null || echo '(generated on the real run)'). Once registered, 'sudo wg show' lists a 'latest handshake'. How: $DOCS_URL/hardware/car_bringup/#register-the-car-on-robofleet"
     fi
 }

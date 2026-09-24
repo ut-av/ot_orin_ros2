@@ -75,7 +75,7 @@ hardware_controller_driver() {
         info "installs from ~/$WS_NAME/scripts/install_ds4_driver.sh once the workspace stage has run"
         return 0
     fi
-    remind "Pair each game controller: plug it in by USB once, unplug, hold SHARE+PS until it flashes, then bluetoothctl pair/trust/connect. Steps: ~/$WS_NAME/docs/AIRFIELD.md, section 4f."
+    remind "Pair each game controller: plug it in by USB once, unplug, hold SHARE+PS until it flashes, then bluetoothctl pair/trust/connect. Steps: $DOCS_URL/hardware/joystick/#pair-a-controller"
 }
 
 hardware_camera() {
@@ -123,13 +123,13 @@ hardware_device_groups() {
         ok "dialout, i2c, input = $have"
     else
         warn "this car's dialout/i2c/input groups are $have, but $yaml says $want"
-        todo "Set group_add: in ~/$WS_NAME/packages/ut_automata/airfield.yaml to this car's numbers ($(getent group dialout i2c input | cut -d: -f1,3 | tr '\n' ' ')), and don't commit that change."
+        todo "Set group_add: in ~/$WS_NAME/packages/ut_automata/airfield.yaml to this car's numbers ($(getent group dialout i2c input | cut -d: -f1,3 | tr '\n' ' ')), and don't commit that change. See $DOCS_URL/tools/airfield/#device-groups"
     fi
 }
 
 hardware_manual_steps() {
     step "Per-car settings a script can't know"
     info "listed at the end"
-    remind "Calibrate the driving (motor gain, steering center) in ~/$WS_NAME/packages/ut_automata/config/vesc.lua. Values: ~/$WS_NAME/docs/AIRFIELD.md, section 4a."
-    remind "If this car has an RPLIDAR C1 mounted backwards like utav19's, set rpy=\"0 0 3.14159265\" on the laser_connect joint in ~/$WS_NAME/packages/av_description/urdf/roboracer.urdf.xml. Lidar setup: ~/$WS_NAME/docs/AIRFIELD.md, section 4c."
+    remind "Calibrate the driving (steering center, motor gain) with the car_calibration plan, which saves this car's values in ~/$WS_NAME/packages/ut_automata/config/car.lua. Steps: $DOCS_URL/tutorials/navigation/#1-car-calibration"
+    remind "If this car has an RPLIDAR C1, turn its scan to face forward: rpy=\"0 0 3.14159265\" on the laser_connect joint in ~/$WS_NAME/packages/av_description/urdf/roboracer.urdf.xml. Steps: $DOCS_URL/hardware/rplidar_c1/#scan-direction"
 }

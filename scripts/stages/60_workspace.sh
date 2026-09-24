@@ -255,7 +255,7 @@ workspace_air() {
         if grep -qF '/tmp/.X11-unix' "$air" && grep -qF '/run/user/$UID/gdm' "$air"; then
             ok "$air shares the display"
         else
-            warn "$air doesn't share /tmp/.X11-unix and /run/user/\$UID/gdm, so the gui can't draw on the touchscreen. It's yours to edit; see ~/$WS_NAME/docs/AIRFIELD.md, section 4g."
+            warn "$air doesn't share /tmp/.X11-unix and /run/user/\$UID/gdm, so the gui can't draw on the touchscreen. It's yours to edit; see $DOCS_URL/tools/airfield/#the-air-file"
         fi
         return 0
     fi

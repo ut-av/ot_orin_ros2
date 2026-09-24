@@ -7,8 +7,9 @@
 #
 # It covers everything between "freshly flashed" and "scripts/up launches the
 # navigation stack": the operating system, desktop, VPN, Docker, airfield, the
-# roboracer_ws code, the car's hardware, and the build. The README lists what
-# each stage does and the few things left to do by hand.
+# roboracer_ws code, the car's hardware, and the build. How to use it, what
+# each stage does and the few things left to do by hand are on the
+# documentation website: https://ut-av.pages.dev/hardware/car_bringup/
 #
 # Every step checks first and only acts if something is missing or wrong, so
 # it's safe to run again at any time: on a new car, a half-set-up car, or to
