@@ -387,10 +387,12 @@ system_power_mode() {
         return 0
     fi
     # nvpmodel asks before rebooting when a mode change needs one; answer no.
+    # It then keeps the old mode, and a plain reboot keeps it too, so the
+    # switch has to happen with --force, which reboots straight into it.
     run sh -c "echo no | nvpmodel -m $id" || true
     if [ "$CHECK_ONLY" = 0 ] && [ "$(nvpmodel -q 2>/dev/null | tail -1)" != "$id" ]; then
-        needs_reboot "the power mode switches to $POWER_MODE"
-        todo "After rebooting, check the power mode with 'sudo nvpmodel -q'. If it isn't $POWER_MODE, run 'sudo nvpmodel -m $id --force' (it reboots)."
+        needs_reboot "the power mode needs a reboot to switch to $POWER_MODE: reboot with 'sudo nvpmodel -m $id --force'"
+        todo "Switch the power mode to $POWER_MODE and reboot, in one command: sudo nvpmodel -m $id --force"
     fi
 }
 

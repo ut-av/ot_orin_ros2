@@ -77,8 +77,23 @@ selected() {
 
 [ "$(id -u)" = 0 ] || die "Run this with sudo: sudo $0 ${ORIG_ARGS[*]}"
 
+# On a failure: say where, say where the details are, and list the to-dos
+# noted so far, since one of them can be the cause (say, code that's behind
+# GitHub).
+on_error() {
+    local status=$1 where=$2
+    echo "ERROR: command failed (exit $status) at $where during: ${CURRENT_STEP:-preflight}" >&2
+    if [ "$CHECK_ONLY" = 0 ]; then
+        echo "The first error message above says why. Everything is also in $LOG." >&2
+    fi
+    if [ ${#TODO[@]} -gt 0 ]; then
+        echo "Noted before the failure:" >&2
+        printf '   - %s\n' "${TODO[@]}" >&2
+    fi
+}
+
 main() {
-    trap 'echo "ERROR: command failed (exit $?) at ${BASH_SOURCE[0]##*/}:$LINENO during: ${CURRENT_STEP:-preflight}" >&2' ERR
+    trap 'on_error $? "${BASH_SOURCE[0]##*/}:$LINENO"' ERR
 
     section "Preflight"
 

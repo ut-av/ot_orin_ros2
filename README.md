@@ -55,7 +55,7 @@ sudo scripts/bootstrap.sh [<car-name>] [--check] [--only a,b] [--skip a,b] [--up
 | `<car-name>` | `utavXX` or `atXX`. Sets the hostname and the VPN address. You can leave it out when the hostname or the login account already has that form. |
 | `--check` | Changes nothing. Runs every check and prints what would change. |
 | `--only a,b` / `--skip a,b` | Runs only these stages, or all but these. |
-| `--update` | Also moves airfield and its recipes to the newest commit of their branch, and rebuilds the ROS packages. |
+| `--update` | Also brings airfield, its recipes, `~/roboracer_ws` and the ROS package repos up to the newest commit of their branch, then rebuilds the ROS packages. A repo with uncommitted changes or commits of its own is left alone. |
 | `--user NAME` | The car's login account. The default is the account that ran `sudo`. |
 
 ## What it sets up
@@ -69,7 +69,7 @@ The stages run in this order. Each is one file in [scripts/stages/](scripts/stag
 | `vpn` | WireGuard to robofleet, with an address from the car's name (`utav01` gets 10.1.0.101). |
 | `docker` | Docker, NVIDIA's container runtime (GPU and cameras in containers), and the `docker` group. |
 | `airfield` | airfield installed with pipx, its dependency recipes, tab-completion, then `airfield doctor`. |
-| `workspace` | Clones `~/roboracer_ws`, then its ROS package repos with `airfield subpackages checkout` and their submodules. Also sets the package branches (see below) and writes `.air`. |
+| `workspace` | Clones `~/roboracer_ws`, then its ROS package repos with `airfield subpackages checkout` and their submodules. Also sets the package branches (see below), writes `.air`, and checks every repo against GitHub: code that's behind can fail to build, and `--update` moves it forward. |
 | `hardware` | The lidar's Ethernet address, the PlayStation-controller driver, the CSI camera overlay, and a check of the device group numbers the containers use. |
 | `build` | The L4T base image, then `scripts/build` for the ROS packages. |
 

@@ -1,9 +1,14 @@
 # Stage "workspace": the roboracer_ws code and its ROS package repos.
 # Sourced by bootstrap.sh.
 #
-# Only ever adds what's missing. A repo that already exists is never switched
-# to another branch or pulled, because someone's work might be on it; the
-# stage prints what's out of step and the command to fix it instead.
+# Adds what's missing. A repo that already exists is never switched to another
+# branch, because someone's work might be on it; the stage prints what's out
+# of step and the command to fix it instead. It does check each repo against
+# GitHub: code that's behind builds with old Dockerfiles and recipes, which
+# can fail. --update moves such a repo forward, as long as nothing in it can
+# be lost (no uncommitted changes, no commits of its own).
+
+STALE=()    # repos with newer commits on GitHub, left as they are
 
 stage_workspace() {
     workspace_clone
@@ -11,9 +16,11 @@ stage_workspace() {
         info "the rest of this stage runs once $WS_DIR exists"
         return 0
     fi
+    workspace_up_to_date          # first: a newer airfield.yaml can list more repos
     workspace_subpackages
     workspace_submodules
     workspace_jacob_branches      # TRANSITIONAL, see below
+    workspace_packages_up_to_date
     workspace_check_packages
     workspace_air
 }
@@ -33,6 +40,67 @@ workspace_clone() {
     else
         warn "on branch $branch, not $ROBORACER_WS_REF. Leaving it. To switch: git -C ~/$WS_NAME switch $ROBORACER_WS_REF"
     fi
+}
+
+# _up_to_date DIR NAME: compare a repo with the newest commit of the GitHub
+# branch it tracks. If GitHub is ahead, --update fast-forwards the repo, but
+# only when it has no uncommitted changes and no commits of its own, so
+# nothing can be lost. Without --update the repo goes on the STALE list.
+_up_to_date() {
+    local dir=$1 name=$2 upstream remote branch url out tip
+    upstream=$(as_user git -C "$dir" rev-parse --abbrev-ref --symbolic-full-name '@{upstream}' 2>/dev/null || true)
+    if [ -z "$upstream" ]; then
+        # For example the jacob branches copied from utav19.
+        ok "$name: tracks no GitHub branch, so there's nothing to compare"
+        return 0
+    fi
+    remote=${upstream%%/*}
+    branch=${upstream#*/}
+    # Talk to GitHub over HTTPS even when the repo uses an SSH address
+    # (git@github.com:...), as developers' copies do: sudo leaves your SSH key
+    # behind, and these repos are public. Never stop to ask for a password.
+    url=$(as_user git -C "$dir" remote get-url "$remote" 2>/dev/null || true)
+    case "$url" in
+        git@github.com:*)         url="https://github.com/${url#git@github.com:}" ;;
+        ssh://git@github.com/*)   url="https://github.com/${url#ssh://git@github.com/}" ;;
+    esac
+    local git_env=(env GIT_TERMINAL_PROMPT=0 "GIT_SSH_COMMAND=ssh -o BatchMode=yes")
+    if ! out=$(as_user "${git_env[@]}" git -C "$dir" ls-remote "$url" "refs/heads/$branch" 2>/dev/null); then
+        warn "$name: couldn't reach $url to look for newer commits"
+        return 0
+    fi
+    tip=$(cut -f1 <<<"$out")
+    if [ -z "$tip" ]; then
+        warn "$name: $upstream doesn't exist on $remote any more"
+    elif [ "$tip" = "$(as_user git -C "$dir" rev-parse HEAD)" ]; then
+        ok "$name: up to date with $upstream"
+    elif as_user git -C "$dir" merge-base --is-ancestor "$tip" HEAD 2>/dev/null; then
+        ok "$name: has commits that aren't on $upstream yet"
+    elif [ "$UPDATE" != 1 ]; then
+        warn "$name: $upstream has newer commits"
+        STALE+=("$name")
+    elif ! git_clean "$dir"; then
+        warn "$name: $upstream has newer commits, but this copy has uncommitted changes; leaving it"
+    elif run_as_user "${git_env[@]}" git -C "$dir" fetch --quiet "$url" "+refs/heads/$branch:refs/remotes/$upstream" &&
+         run_as_user git -C "$dir" merge --ff-only --quiet "$upstream"; then
+        if [ "$CHECK_ONLY" = 0 ]; then
+            info "$name is now at $(as_user git -C "$dir" log -1 --format='%h %s')"
+        fi
+        if [ -f "$dir/.gitmodules" ]; then
+            run_as_user "${git_env[@]}" git -C "$dir" submodule update --init --recursive ||
+                warn "$name: couldn't update its submodules"
+        fi
+    else
+        warn "$name: git couldn't move it forward (its message is above), so it's left as it is"
+    fi
+}
+
+workspace_up_to_date() {
+    step "roboracer_ws matches GitHub"
+    # The build uses this repo's Dockerfiles and dependency recipes. A copy
+    # that's behind builds with old ones: on utav01, a stale rplidar recipe
+    # broke ROS inside the images ("ROS_VERSION is not defined").
+    _up_to_date "$WS_DIR" roboracer_ws
 }
 
 # Subpackage names: the keys under `subprojects:` in airfield.yaml.
@@ -147,6 +215,18 @@ workspace_jacob_branches() {
             todo "Copy the jacob branch of $p from utav19, by re-running: sudo $0 --only workspace,build"
         fi
     done
+}
+
+workspace_packages_up_to_date() {
+    step "ROS package repos match GitHub"
+    local p
+    for p in $(_subpackages); do
+        [ -e "$WS_DIR/packages/$p/.git" ] || continue
+        _up_to_date "$WS_DIR/packages/$p" "$p"
+    done
+    if [ ${#STALE[@]} -gt 0 ]; then
+        todo "Bring ${STALE[*]} up to date with GitHub, by re-running with --update: sudo $0 --update (it only moves repos without uncommitted changes or commits of their own)."
+    fi
 }
 
 workspace_check_packages() {

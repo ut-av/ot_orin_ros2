@@ -50,9 +50,15 @@ run() {
 #
 # sudo re-reads /etc/group, so a group added earlier in this same run (docker)
 # already applies here, with no logout needed.
+#
+# PYTHONUNBUFFERED: airfield is written in Python, which holds back its own
+# messages while the output goes into the log's pipe. They'd come out after
+# the docker and colcon output they introduce, and a failed build would look
+# like it printed nothing.
 as_user() {
     sudo -u "$TARGET_USER" -H -- env -C "$TARGET_HOME" \
         PATH="$TARGET_HOME/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin" \
+        PYTHONUNBUFFERED=1 \
         "$@"
 }
 
