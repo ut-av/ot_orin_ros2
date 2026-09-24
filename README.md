@@ -64,7 +64,7 @@ The stages run in this order. Each is one file in [scripts/stages/](scripts/stag
 
 | Stage | What it does |
 |---|---|
-| `system` | Hostname, Wi-Fi (`utexas-iot`), DNS, clock sync, keeps JetPack at the flashed version, host packages, passwordless sudo, no crash pop-ups, fast SSH logins, a 16 GB swap file, the `MAXN_SUPER` power mode, `jetson_clocks` at boot, and the `dialout`/`i2c` groups. |
+| `system` | Hostname, Wi-Fi (`utexas-iot`), each network card on its own MAC address (see below), DNS, clock sync, keeps JetPack at the flashed version, host packages, passwordless sudo, no crash pop-ups, fast SSH logins, a 16 GB swap file, the `MAXN_SUPER` power mode, `jetson_clocks` at boot, and the `dialout`/`i2c` groups. |
 | `desktop` | Logs in automatically on the touchscreen, shows the car's name, IPs and load (conky), adds the "UT Automata GUI" and "Shutdown" buttons, turns the screen upside down, and turns off screen lock and pop-ups. |
 | `vpn` | WireGuard to robofleet, with an address from the car's name (`utav01` gets 10.1.0.101). |
 | `docker` | Docker, NVIDIA's container runtime (GPU and cameras in containers), and the `docker` group. |
@@ -86,6 +86,25 @@ do by hand, and the per-car jobs only a person can do:
 Everything you might change lives in [scripts/config.sh](scripts/config.sh):
 the branches, the Wi-Fi, the VPN server, the lidar address, the swap size,
 the power mode, and the camera. Don't change the stage scripts for these.
+
+## JetPack
+
+Every car runs JetPack 7.2.1 (L4T 39.2.1, `FLEET_L4T_RELEASE`). The build
+stage makes a Docker base image that copies the car's exact L4T version, and
+roboracer_ws's `airfield.yaml` names that one image, so the whole fleet has to
+match. The script holds the JetPack packages so apt never upgrades them, and
+it warns on a car with another version. utav19, the development car, is the
+one exception: it's still on 7.2.0, so its build stage skips the base image.
+
+## MAC addresses
+
+Each car's network cards use their own MAC addresses, and nothing here sets
+one. Versions of this script from July 2025 to June 2026 made the Wi-Fi card
+claim another device's MAC address instead (spoofing), from a per-car list.
+The `system` stage removes that setting if a car still has it, and checks
+that every card uses its own address. If a car then can't get on
+`utexas-iot`, register its own Wi-Fi MAC address for the network rather than
+borrowing another device's.
 
 ## Branches, and what to do when the `jacob` PRs are merged
 

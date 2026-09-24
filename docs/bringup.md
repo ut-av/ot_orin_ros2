@@ -48,7 +48,8 @@ sdkmanager &
 - Configure the flash in SDK Manager:
   - Step 1:
     - Target hardware: Jetson Orin Nano [8GB developer kit]
-    - JetPack 7.2.1 (the whole fleet has to be on the same JetPack; see the README)
+    - JetPack 7.2.1 (the whole fleet has to be on the same JetPack; see
+      [JetPack](../README.md#jetpack) in the README)
     - DeepStream
     - GXF Runtime
   - Step 2:

@@ -7,6 +7,7 @@
 stage_system() {
     system_hostname
     system_wifi
+    system_mac_addresses
     system_dns
     system_clock
     system_hold_jetpack
@@ -59,6 +60,67 @@ system_wifi() {
         ok "connected to '$active'; leaving it (the car moves to $WIFI_SSID when it's in range and '$active' isn't)"
     else
         run nmcli connection up "$WIFI_SSID" || warn "couldn't connect to $WIFI_SSID right now"
+    fi
+}
+
+system_mac_addresses() {
+    step "Network cards use their own MAC addresses"
+    # A MAC address is the ID a network card shows the network, and every card
+    # has its own. Versions of this script from July 2025 to June 2026 made
+    # each car's Wi-Fi card claim another device's MAC address instead
+    # (spoofing), taken from a per-car list and saved in the Wi-Fi profile.
+    # These scripts never set a MAC address any more. This step removes such a
+    # leftover, then checks that every card really uses its own address.
+
+    # 1. No saved NetworkManager profile may ask for a different address. An
+    #    empty value (the default), "preserve" and "permanent" all keep the
+    #    card's own.
+    local uuid type prop value name fixed=0 wifi_borrowed=""
+    while IFS=: read -r uuid type; do
+        case "$type" in
+            802-11-wireless) prop=802-11-wireless.cloned-mac-address ;;
+            802-3-ethernet)  prop=802-3-ethernet.cloned-mac-address ;;
+            *)               continue ;;
+        esac
+        value=$(nmcli --escape no -g "$prop" connection show "$uuid" 2>/dev/null || true)
+        case "$value" in
+            "" | preserve | permanent) continue ;;
+        esac
+        name=$(nmcli --escape no -g connection.id connection show "$uuid" 2>/dev/null || true)
+        warn "the '${name:-$uuid}' network profile makes its card use MAC address $value; clearing that"
+        run nmcli connection modify "$uuid" "$prop" ""
+        fixed=1
+        if [ "$type" = 802-11-wireless ]; then wifi_borrowed=$value; fi
+    done <<<"$(nmcli -t -f UUID,TYPE connection show)"
+    if [ "$fixed" = 0 ]; then
+        ok "no network profile overrides a MAC address"
+    fi
+
+    # 2. A card's own address is burned into it, and `ip link` lists it as
+    #    "permaddr" only while the card is using a different one. Only the real
+    #    cards are checked (wl* Wi-Fi, en*/eth* Ethernet): the USB-cable network,
+    #    Docker's bridges and the VPN make up their own addresses by design, and
+    #    those never reach another network.
+    local path dev current own wifi_own=""
+    for path in /sys/class/net/*; do
+        dev=${path##*/}
+        case "$dev" in wl* | en* | eth*) ;; *) continue ;; esac
+        current=$(cat "$path/address" 2>/dev/null || true)
+        [ -n "$current" ] || continue
+        own=$(ip -o link show dev "$dev" 2>/dev/null | sed -n 's/.* permaddr \([0-9a-f:]*\).*/\1/p' || true)
+        case "$dev" in wl*) wifi_own=${own:-$current} ;; esac
+        if [ -z "$own" ]; then
+            ok "$dev uses its own MAC address, $current"
+        elif [ "$fixed" = 1 ]; then
+            needs_reboot "$dev goes back to its own MAC address ($own) instead of $current"
+        else
+            warn "$dev uses MAC address $current instead of its own ($own), and no NetworkManager profile asks for that"
+            todo "Find what makes $dev use MAC address $current instead of its own ($own), remove it, and reboot. Places to look: MACAddress= in /etc/systemd/network/*.link, macaddress: in /etc/netplan/*.yaml, cloned-mac-address in /etc/NetworkManager/conf.d/."
+        fi
+    done
+
+    if [ -n "$wifi_borrowed" ]; then
+        todo "This car's Wi-Fi was using another device's MAC address ($wifi_borrowed). From the next reboot it uses its own${wifi_own:+, $wifi_own}. If it can't get on $WIFI_SSID after that, register its own address for $WIFI_SSID."
     fi
 }
 

@@ -115,7 +115,7 @@ main() {
     if [ "$L4T_RELEASE" = "$FLEET_L4T_RELEASE" ]; then
         ok "L4T $L4T_RELEASE (the fleet's JetPack)"
     else
-        warn "L4T $L4T_RELEASE, but the fleet is on $FLEET_L4T_RELEASE. The build stage will make a base image the project doesn't ask for."
+        warn "L4T $L4T_RELEASE, but the fleet is on $FLEET_L4T_RELEASE (L4T 39.2.x is JetPack 7.2.x). Everything else still gets set up, but the build stage can't make the base image the project uses. Reflashing with the fleet's JetPack fixes that."
     fi
 
     # --- The car's name -----------------------------------------------------

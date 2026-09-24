@@ -59,8 +59,10 @@ LIDAR_IFACE=""
 LIDAR_HOST_ADDRESS="192.168.0.1/24"
 
 # --- System -----------------------------------------------------------------
-# Every car is flashed with this JetPack. The check only warns on a mismatch;
-# roboracer_ws's airfield.yaml (base_image:) is what actually has to agree.
+# Every car is flashed with this JetPack (see "JetPack" in the README). The
+# check only warns on a mismatch; roboracer_ws's airfield.yaml (base_image:) is
+# what actually has to agree. utav19, the development car, is the one car still
+# on 39.2.0 (JetPack 7.2.0).
 FLEET_L4T_RELEASE="39.2.1"     # JetPack 7.2.1
 
 SWAP_SIZE_GB=16
