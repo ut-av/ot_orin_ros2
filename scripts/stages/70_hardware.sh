@@ -75,7 +75,7 @@ hardware_controller_driver() {
         info "installs from ~/$WS_NAME/scripts/install_ds4_driver.sh once the workspace stage has run"
         return 0
     fi
-    remind "Pair each game controller: plug it in by USB once, unplug, hold SHARE+PS until it flashes, then bluetoothctl pair/trust/connect. Details: roboracer_ws docs/AIRFIELD.md section 4f."
+    remind "Pair each game controller: plug it in by USB once, unplug, hold SHARE+PS until it flashes, then bluetoothctl pair/trust/connect. Steps: ~/$WS_NAME/docs/AIRFIELD.md, section 4f."
 }
 
 hardware_camera() {
@@ -130,6 +130,6 @@ hardware_device_groups() {
 hardware_manual_steps() {
     step "Per-car settings a script can't know"
     info "listed at the end"
-    remind "Calibrate the driving (motor gain, steering center) in ~/$WS_NAME/packages/ut_automata/config/vesc.lua. See roboracer_ws docs/AIRFIELD.md section 4a."
-    remind "If this car has an RPLIDAR C1 mounted backwards like utav19's, set rpy=\"0 0 3.14159265\" on the laser_connect joint in ~/$WS_NAME/packages/av_description/urdf/roboracer.urdf.xml."
+    remind "Calibrate the driving (motor gain, steering center) in ~/$WS_NAME/packages/ut_automata/config/vesc.lua. Values: ~/$WS_NAME/docs/AIRFIELD.md, section 4a."
+    remind "If this car has an RPLIDAR C1 mounted backwards like utav19's, set rpy=\"0 0 3.14159265\" on the laser_connect joint in ~/$WS_NAME/packages/av_description/urdf/roboracer.urdf.xml. Lidar setup: ~/$WS_NAME/docs/AIRFIELD.md, section 4c."
 }

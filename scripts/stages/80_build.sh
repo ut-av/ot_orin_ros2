@@ -34,7 +34,7 @@ build_base_image() {
     if [ "$mine" != "$want" ]; then
         BASE_IMAGE_OK=0
         warn "the project wants $want, but this car is on L4T $L4T_RELEASE and can only build $mine; skipping the build"
-        todo "This car is on L4T $L4T_RELEASE, not the fleet's $FLEET_L4T_RELEASE, so it can't build the base image the project uses. Reflash it to the fleet's JetPack, or see roboracer_ws docs/AIRFIELD.md section 5."
+        todo "This car is on L4T $L4T_RELEASE, not the fleet's $FLEET_L4T_RELEASE, so it can't build the base image the project uses. Reflash it to the fleet's JetPack, or see ~/$WS_NAME/docs/AIRFIELD.md, section 5."
         return 0
     fi
     run_as_user "$WS_DIR/dependencies/arm64/l4t-jazzy/build.sh"
