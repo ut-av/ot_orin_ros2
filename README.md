@@ -38,27 +38,32 @@ Everything you might change lives in `scripts/config.sh`. Don't change the
 stage scripts for these. `config.sh` holds the Wi-Fi password, which is one
 reason this repository is private: keep it out of the website.
 
-## Branches, and what to do when the `jacob` PRs are merged
+## Branches, and what to change as the `jacob` PRs merge
 
-For now every car runs the `jacob` branch of airfield, its recipes,
-roboracer_ws, and most ROS package repos. Three package repos (`amrl_maps`,
-`amrl_msgs`, `mpu6050driver`) keep their `jacob` branch only on utav19, so
-the workspace stage copies them from there over SSH. utav19 has to be on and
-reachable for that, and it asks for utav19's password once.
+For now every car runs `jacob` branches of several repositories. They merge
+separately, and each has its own follow-up. Merge the airfield tool first: its
+recipes and roboracer_ws both rely on its new features (the shared workspace
+mount, `pull_base_image`), and break with the old tool.
 
-Once those branches are merged into `master`:
+| When this merges into `master` | Then |
+|---|---|
+| `airfield/airfield` (the tool) | Set `AIRFIELD_REF="master"` in `scripts/config.sh`. |
+| `airfield/packages` (the recipes), after the tool | Set `AIRFIELD_RECIPES_REF="master"`. |
+| `ut-av/roboracer_ws`, after the tool | Set `ROBORACER_WS_REF="master"` straight away. New cars clone that branch, so the setup fails once `jacob` is deleted on GitHub. |
+| This repository | Nothing to change. The website's clone command gets `master`, so merge this when the website's setup pages go live: until then a clone gets the old script. |
+| The package repos: seven `ut-av` ones whose `jacob` is on GitHub, plus `amrl_maps`, `amrl_msgs` (ut-amrl) and `mpu6050driver` (nathantsoi), whose `jacob` is only on utav19 | Delete the `TRANSITIONAL` function in `scripts/stages/60_workspace.sh` and its call, and the `JACOB_*` and `UTAV19_SSH` settings in `scripts/config.sh`. The last three need their branch on GitHub first, upstream or in a fork; for a fork, point their `url:` and `version:` in roboracer_ws's `airfield.yaml` at it. Keep every package's `jacob` branch on GitHub until then, because the script switches cars to them. |
+| All of the above | Remove the "Until the `jacob` branches are merged" box from the website's Airfield page, and this section. |
 
-1. In `scripts/config.sh`, set `AIRFIELD_REF`, `AIRFIELD_RECIPES_REF` and
-   `ROBORACER_WS_REF` to `master`. Delete the `JACOB_*` settings and the
-   `UTAV19_SSH` line.
-2. In `scripts/stages/60_workspace.sh`, delete the function marked
-   `TRANSITIONAL` and its call.
-3. On each car, run `sudo scripts/bootstrap.sh --only airfield,workspace,build`.
-   It moves airfield and its recipes over by itself. It never switches the
-   branch of a repo that already exists, because someone's work might be on
-   it. Instead it prints the command to switch each one.
-4. On the website, remove the note about `jacob` branches under "Setting up
-   another machine" on the Airfield page.
+After each change, on each car:
+
+```bash
+git -C ~/ot_orin_ros2 pull
+sudo ~/ot_orin_ros2/scripts/bootstrap.sh --only airfield,workspace,build
+```
+
+It moves airfield and its recipes over by itself. It never switches the
+branch of a repo that already exists, because someone's work might be on it.
+Instead it prints the command to switch each one.
 
 ## Adding a step
 

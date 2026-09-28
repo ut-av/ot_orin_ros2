@@ -9,9 +9,9 @@ DOCS_URL="https://ut-av.pages.dev"
 # --- Software versions ------------------------------------------------------
 #
 # Until the `jacob` pull requests are merged, every car runs the `jacob` branch
-# of airfield, its dependency recipes, and roboracer_ws. Once they're merged,
-# set all three to `master`, re-run `bootstrap.sh --only airfield` on each car,
-# and delete the TRANSITIONAL block in stages/60_workspace.sh.
+# of airfield, its dependency recipes, and roboracer_ws. As each one merges, set
+# its ref below to `master`. The README's "Branches" section gives the order and
+# what else changes.
 AIRFIELD_REPO="https://github.com/airfield/airfield.git"
 AIRFIELD_REF="jacob"
 AIRFIELD_RECIPES_REPO="https://github.com/airfield/packages.git"
