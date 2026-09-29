@@ -247,15 +247,24 @@ workspace_check_packages() {
 workspace_air() {
     step "Per-car airfield settings (~/$WS_NAME/.air)"
     # .air lists folders on this car that airfield shares into every container.
-    # It's per machine, so it isn't in git. These let the Qt windows (the
-    # ut_automata gui, rviz2) draw on the touchscreen (:0) or on the VNC
-    # display (:9). $UID stays literal: airfield fills it in.
+    # It's per machine, so it isn't in git. The X11 and gdm folders let the Qt
+    # windows (the ut_automata gui, rviz2) draw on the touchscreen (:0) or on
+    # the VNC display (:9). The data folder is where av_recorder saves bags and
+    # av_imitation keeps datasets and models: each container is deleted when
+    # its pane exits, so anything they write outside a shared folder is lost.
+    # $UID stays literal: airfield fills it in.
     local air="$WS_DIR/.air"
     if [ -f "$air" ]; then
         if grep -qF '/tmp/.X11-unix' "$air" && grep -qF '/run/user/$UID/gdm' "$air"; then
             ok "$air shares the display"
         else
             warn "$air doesn't share /tmp/.X11-unix and /run/user/\$UID/gdm, so the gui can't draw on the touchscreen. It's yours to edit; see $DOCS_URL/tools/airfield/#the-air-file"
+        fi
+        if grep -qE "^[[:space:]]*-[[:space:]]*[^#[:space:]]*roboracer_ws/data/?[[:space:]]*\$" "$air"; then
+            ok "$air shares ~/$WS_NAME/data"
+        else
+            warn "$air doesn't share ~/$WS_NAME/data, so rosbags recorded on this car are deleted when the recorder's container exits"
+            todo "Add '  - ~/$WS_NAME/data' under mounts: in $air, so recordings are kept; see $DOCS_URL/tools/airfield/#the-air-file"
         fi
         return 0
     fi
@@ -266,5 +275,7 @@ mounts:
   # let Qt windows (ut_automata gui, rviz2) reach the touchscreen (:0) or the VNC display (:9)
   - /tmp/.X11-unix
   - /run/user/$UID/gdm
+  # keep rosbags, datasets and models: containers are deleted when their pane exits
+  - ~/roboracer_ws/data
 EOF
 }
