@@ -1,68 +1,59 @@
 #!/bin/bash
-# This script is used to set up the Jetson Orin remotely.
+#
+# Run bootstrap.sh on a car from a Linux or macOS laptop (or WSL), for when you
+# can't, or don't want to, clone this repo on the car itself. Typically right
+# after flashing, over the USB-C cable, before the car is on any network:
+#
+#   ./scripts/remote_setup.sh <car-name> [<ssh-target>] [<ssh-user>] [-- <bootstrap options>]
+#
+#   <car-name>    utavXX or atXX
+#   <ssh-target>  the car's address. Default 192.168.55.1, the car's end of
+#                 the USB-C cable.
+#   <ssh-user>    the car's login account. Default: the car name, because new
+#                 cars' accounts are named after them (utav01 logs in as utav01).
+#
+# Examples:
+#   ./scripts/remote_setup.sh utav01                          # first run, over USB
+#   ./scripts/remote_setup.sh utav01 10.1.0.101               # later, over the VPN
+#   ./scripts/remote_setup.sh utav01 10.1.0.101 utav01 -- --check
+#
+# It copies this repo to /tmp/ot_orin_ros2 on the car and runs bootstrap.sh
+# there with sudo. The first time, sudo asks for the car's password (orin).
 
-# Require a hostname argument
-if [ -z "$1" ]; then
-    echo "Usage: $0 [hostname] <ssh_target> <ssh_user>"
+set -euo pipefail
+
+if [ $# -lt 1 ] || [[ "$1" == -* ]]; then
+    sed -n '3,21s/^# \{0,1\}//p' "$0"
     exit 1
 fi
 
-HOSTNAME="$1"
-# Optional ssh target
-SSH_TARGET=${2:-"orin"}
-# Optional ssh user
-SSH_USER=${3:-"orin"}
+CAR_NAME=$1; shift
+SSH_TARGET=192.168.55.1
+SSH_USER=$CAR_NAME
+if [ $# -gt 0 ] && [ "$1" != -- ]; then SSH_TARGET=$1; shift; fi
+if [ $# -gt 0 ] && [ "$1" != -- ]; then SSH_USER=$1; shift; fi
+[ "${1:-}" != -- ] || shift
+BOOTSTRAP_ARGS=("$@")
 
-echo "Setting up remote Jetson Orin at $SSH_TARGET with user $SSH_USER"
+REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+DEST="$SSH_USER@$SSH_TARGET"
 
-DISPLAY=:1
-
-# reset ssh key, if the target is orin
-if [ "$SSH_TARGET" == "orin" ]; then
-    ssh-keygen -f "$HOME/.ssh/known_hosts" -R "$SSH_TARGET"
+# Over USB the car is always 192.168.55.1, so every freshly flashed car shows
+# up under the same address with a new host key. Forget the old one.
+if [ "$SSH_TARGET" = 192.168.55.1 ]; then
+    ssh-keygen -f "$HOME/.ssh/known_hosts" -R "$SSH_TARGET" >/dev/null 2>&1 || true
 fi
 
-# test if ssh works without password
-ssh -o PasswordAuthentication=no -o BatchMode=yes "$SSH_USER@$SSH_TARGET" exit 2>/dev/null
-if [ $? -ne 0 ]; then
-    echo "SSH connection to $SSH_USER@$SSH_TARGET failed without password. Copying ssh key..."
-    # Copy the ssh key to the Jetson Orin.
-    sshpass -p "orin" ssh-copy-id -o StrictHostKeyChecking=accept-new -i ~/.ssh/id_rsa.pub "$SSH_TARGET"
+# Install your SSH key on the car, so this is the last time you type the SSH password.
+if ! ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new "$DEST" true 2>/dev/null; then
+    echo "Copying your SSH key to $DEST (the password is 'orin')..."
+    ssh-copy-id -o StrictHostKeyChecking=accept-new "$DEST"
 fi
 
-# Copy just the bootstrap script to a temporary directory on the Orin
-ssh "$SSH_USER@$SSH_TARGET" "mkdir -p /tmp/bootstrap"
-scp ./scripts/bootstrap.sh "$SSH_USER@$SSH_TARGET":/tmp/bootstrap/
-scp ./scripts/launch_gui.sh "$SSH_USER@$SSH_TARGET":/tmp/bootstrap/
-scp ./scripts/system_deps.sh "$SSH_USER@$SSH_TARGET":/tmp/bootstrap/
-scp ./scripts/gsettings.sh "$SSH_USER@$SSH_TARGET":/tmp/bootstrap/
-scp ./scripts/install_set_time.sh "$SSH_USER@$SSH_TARGET":/tmp/bootstrap/
-scp ./scripts/install_jetson_clocks.sh "$SSH_USER@$SSH_TARGET":/tmp/bootstrap/
+echo "Copying $REPO_DIR to $DEST:/tmp/ot_orin_ros2 ..."
+tar -C "$REPO_DIR" --exclude=.git -czf - . |
+    ssh "$DEST" 'rm -rf /tmp/ot_orin_ros2 && mkdir -p /tmp/ot_orin_ros2 && tar -C /tmp/ot_orin_ros2 -xzf -'
 
-# Call the bootstrap script with sudo on the Orin
-ssh "$SSH_USER@$SSH_TARGET" "echo 'orin' | sudo -S bash /tmp/bootstrap/bootstrap.sh '$HOSTNAME'"
-
-# Wait a few seconds for device to obtain an IP
-sleep 5
-
-# Get the wireless network adapter ip address
-WIRELESS_IP=$(ssh "$SSH_USER@$SSH_TARGET" "ip addr show \$(ip link show | grep 'wl' | awk '{print \$2}' | cut -d ':' -f 1) | grep 'inet ' | awk '{print \$2}' | cut -d'/' -f1")
-echo "Wireless IP address: $WIRELESS_IP"
-
-# Check wireguard status and if active, print the ip
-WG_IP=$(ssh "$SSH_USER@$SSH_TARGET" "sudo wg show wg0 || echo 'Wireguard not active'")
-echo "Wireguard IP address: $(ssh "$SSH_USER@$SSH_TARGET" "ip addr show wg0 | grep 'inet ' | awk '{print \$2}' | cut -d'/' -f1")"
-
-
-# Remove the temporary directory on the Orin
-#ssh orin "rm -rf /tmp/bootstrap"
-
-echo "Remote setup completed."
-echo "You should verify the wireguard configuration on robofleet with the following configuration: "
-ssh "$SSH_USER@$SSH_TARGET" "echo 'orin'|sudo cat /etc/wireguard/wg-public.key"
-echo "Also, you need to run \`/tmp/bootstrap/gsettings.sh\` from a GUI on the Orin to set up the display settings."
-
-
-
-
-
+# -t gives sudo (and utav19's password prompt, in the workspace stage) a terminal.
+# (The odd-looking expansion keeps macOS's bash 3.2 happy when there are no options.)
+ssh -t "$DEST" sudo bash /tmp/ot_orin_ros2/scripts/bootstrap.sh "$CAR_NAME" ${BOOTSTRAP_ARGS[@]+"${BOOTSTRAP_ARGS[@]}"}

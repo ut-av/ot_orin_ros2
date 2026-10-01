@@ -1,75 +1,25 @@
 #!/bin/bash
-
-# UT Automata GUI Launcher with Debugging
-# This script is called from the desktop entry to launch the UT Automata GUI
-# It includes optional logging for easier debugging
 #
-# Usage: ENABLE_LOGGING=1 ./launch_gui.sh   (to enable logging)
-#        ./launch_gui.sh                      (logging disabled by default)
+# The "UT Automata GUI" button on the car's desktop. Installed to
+# ~/.local/bin/launch_gui.sh by bootstrap.sh (desktop stage).
+#
+# Runs ut_automata's gui on the car's touchscreen, inside ut_automata's
+# airfield container, the same way the gui pane in roboracer_ws's
+# plans/teleop.yaml does. That needs ~/roboracer_ws/.air to share
+# /tmp/.X11-unix and /run/user/$UID/gdm (the workspace stage writes it).
+#
+# The button opens a terminal, so any errors stay on screen.
 
-LOG_FILE="/home/orin/roboracer_ws/log/gui_launch.log"
-ENABLE_LOGGING=${ENABLE_LOGGING:-0}
+cd "$HOME/roboracer_ws" || { echo "No ~/roboracer_ws. Run ot_orin_ros2's bootstrap.sh first."; read -rp "Press Enter to close."; exit 1; }
+export PATH="$HOME/.local/bin:$PATH"
 
-if [ "$ENABLE_LOGGING" = "1" ]; then
-    mkdir -p "$(dirname "$LOG_FILE")"
+airfield package cmd ut_automata -- bash -lc \
+    'DISPLAY=:0 XAUTHORITY=/run/user/$(id -u)/gdm/Xauthority ros2 run ut_automata gui'
+status=$?
+
+if [ "$status" != 0 ]; then
+    echo
+    echo "The gui exited with status $status."
+    read -rp "Press Enter to close."
 fi
-
-{
-    echo "========================================="
-    echo "GUI Launcher started at $(date '+%Y-%m-%d %H:%M:%S')"
-    echo "========================================="
-    
-    # Log environment
-    echo "User: $(whoami)"
-    echo "UID: $UID"
-    echo "Home: $HOME"
-    echo "Display: $DISPLAY"
-    echo "XDG_RUNTIME_DIR: $XDG_RUNTIME_DIR"
-    echo ""
-    
-    # Set environment variables if not already set
-    if [ -z "$XDG_RUNTIME_DIR" ]; then
-        export XDG_RUNTIME_DIR="/run/user/$UID"
-        echo "Set XDG_RUNTIME_DIR to $XDG_RUNTIME_DIR"
-    fi
-    
-    if [ -z "$DISPLAY" ]; then
-        export DISPLAY=:0
-        echo "Set DISPLAY to :0"
-    fi
- 
-    echo "Changing to workspace directory..."
-    if cd /home/orin/roboracer_ws; then
-        echo "Successfully changed to $(pwd)"
-    else
-        echo "ERROR: Failed to change to /home/orin/roboracer_ws"
-        exit 1
-    fi
-    
-    echo ""
-    echo "Checking for container script..."
-    if [ ! -f ./container ]; then
-        echo "ERROR: container script not found in $(pwd)"
-        ls -la
-        exit 1
-    fi
-    
-    echo "container script found"
-    echo ""
-    echo "Launching: ./container cmd 'ros2 run ut_automata gui'"
-    echo "========================================="
-    
-    # Run the container command
-    ./container cmd "ros2 run ut_automata gui"
-    
-    EXIT_CODE=$?
-    echo ""
-    echo "========================================="
-    echo "Command exited with code: $EXIT_CODE"
-    echo "========================================="
-    
-    exit $EXIT_CODE
-
-} 2>&1 | if [ "$ENABLE_LOGGING" = "1" ]; then tee -a "$LOG_FILE"; else cat; fi
-
-
+exit "$status"
