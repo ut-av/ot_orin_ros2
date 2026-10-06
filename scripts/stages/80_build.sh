@@ -55,11 +55,16 @@ build_packages() {
         return 0
     fi
 
-    # Already built? scripts/build lists what it builds in DEFAULT_PKGS.
+    # Already built? scripts/build lists what it builds in DEFAULT_PKGS. colcon
+    # makes a package's install folder as soon as it starts on it, so airfield
+    # marks a build that hasn't finished yet (install/.airfield-unfinished/).
+    local install="$WS_DIR/.airfield/workspace/install"
     pkgs=$(sed -n 's/^DEFAULT_PKGS=(\(.*\))/\1/p' "$WS_DIR/scripts/build")
     missing=()
     for p in $pkgs; do
-        [ -e "$WS_DIR/.airfield/workspace/install/$p" ] || missing+=("$p")
+        if [ ! -e "$install/$p" ] || [ -e "$install/.airfield-unfinished/$p" ]; then
+            missing+=("$p")
+        fi
     done
     if [ -n "$pkgs" ] && [ ${#missing[@]} -eq 0 ] && [ "$UPDATE" = 0 ]; then
         ok "built: $pkgs (after changing code, run scripts/build again)"

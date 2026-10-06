@@ -89,7 +89,16 @@ airfield_recipes() {
         run rm -rf "$dir"
         run_as_user git clone -b "$AIRFIELD_RECIPES_REF" "$AIRFIELD_RECIPES_REPO" "$dir"
     elif [ "$UPDATE" = 1 ]; then
-        run_as_user git -C "$dir" pull --ff-only
+        # Fast-forwards the recipes, and refreshes the table airfield uses to
+        # translate dependency names that have no recipe (it never refreshes
+        # that table on its own).
+        if ! run_as_user airfield package dependencies pull; then
+            # A rewritten branch can't fast-forward. It's only a download
+            # cache, so start it over.
+            warn "couldn't fast-forward $dir; downloading it again"
+            run rm -rf "$dir"
+            run_as_user git clone -b "$AIRFIELD_RECIPES_REF" "$AIRFIELD_RECIPES_REPO" "$dir"
+        fi
     else
         ok "on $branch ($(as_user git -C "$dir" log -1 --format=%h))"
     fi
