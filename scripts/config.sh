@@ -13,9 +13,9 @@ DOCS_URL="https://ut-av.pages.dev"
 # its ref below to `master`. The README's "Branches" section gives the order and
 # what else changes.
 AIRFIELD_REPO="https://github.com/airfield/airfield.git"
-AIRFIELD_REF="master"
+AIRFIELD_REF="jacob"
 AIRFIELD_RECIPES_REPO="https://github.com/airfield/packages.git"
-AIRFIELD_RECIPES_REF="master"
+AIRFIELD_RECIPES_REF="jacob"
 ROBORACER_WS_REPO="https://github.com/ut-av/roboracer_ws.git"
 ROBORACER_WS_REF="master"
 
@@ -35,8 +35,8 @@ REQUIRED_PACKAGES=(amrl_maps amrl_msgs av_description av_navigation leg_detector
 # TRANSITIONAL (delete once the package repos' `jacob` work is merged into the
 # branches roboracer_ws/airfield.yaml lists; see stages/60_workspace.sh).
 # Packages whose `jacob` branch is on GitHub:
-JACOB_ON_GITHUB=(av_description av_imitation av_navigation av_recorder av_sim
-                 leg_detector orin_rp2_csi)
+JACOB_ON_GITHUB=(av_description av_navigation av_recorder av_sim leg_detector
+                 orin_rp2_csi)
 # Packages whose `jacob` branch exists only on utav19, because nobody here can
 # push to their upstream repos (ut-amrl, nathantsoi). utav19 predates the
 # utavXX account naming, so its account is still `orin`.

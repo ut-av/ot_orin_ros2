@@ -161,7 +161,7 @@ workspace_jacob_branches() {
     step "Package branches: jacob (until the package PRs are merged)"
     local p dir branch
 
-    # The seven ut-av repos: `jacob` is on GitHub.
+    # The ut-av repos whose `jacob` is on GitHub and not merged yet.
     for p in "${JACOB_ON_GITHUB[@]}"; do
         dir="$WS_DIR/packages/$p"
         [ -d "$dir/.git" ] || continue
