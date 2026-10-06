@@ -13,11 +13,11 @@ DOCS_URL="https://ut-av.pages.dev"
 # its ref below to `master`. The README's "Branches" section gives the order and
 # what else changes.
 AIRFIELD_REPO="https://github.com/airfield/airfield.git"
-AIRFIELD_REF="jacob"
+AIRFIELD_REF="master"
 AIRFIELD_RECIPES_REPO="https://github.com/airfield/packages.git"
-AIRFIELD_RECIPES_REF="jacob"
+AIRFIELD_RECIPES_REF="master"
 ROBORACER_WS_REPO="https://github.com/ut-av/roboracer_ws.git"
-ROBORACER_WS_REF="jacob"
+ROBORACER_WS_REF="master"
 
 # The workspace must sit directly in the home folder: the plans refer to
 # $HOME/roboracer_ws.
