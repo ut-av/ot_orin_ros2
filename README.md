@@ -51,7 +51,7 @@ mount, `pull_base_image`), and break with the old tool.
 | `airfield/packages` (the recipes), after the tool | Set `AIRFIELD_RECIPES_REF="master"`. |
 | `ut-av/roboracer_ws`, after the tool | Set `ROBORACER_WS_REF="master"` straight away. New cars clone that branch, so the setup fails once `jacob` is deleted on GitHub. |
 | This repository | Nothing to change. The website's clone command gets `master`, so merge this when the website's setup pages go live: until then a clone gets the old script. |
-| The package repos: seven `ut-av` ones whose `jacob` is on GitHub, plus `amrl_maps`, `amrl_msgs` (ut-amrl) and `mpu6050driver` (nathantsoi), whose `jacob` is only on utav19 because we can't push to those repos (they take a pull request from a fork) | Delete the `TRANSITIONAL` function in `scripts/stages/60_workspace.sh` and its call, and the `JACOB_*` and `UTAV19_SSH` settings in `scripts/config.sh`. Until then, keep every package's `jacob` branch on GitHub: the script switches cars to them, and stops with an error if one is gone. |
+| The package repos: the `ut-av` ones whose `jacob` is on GitHub (`av_imitation` is merged already), plus `amrl_maps`, `amrl_msgs` (ut-amrl) and `mpu6050driver` (nathantsoi), whose `jacob` is only on utav19 because we can't push to those repos (they take a pull request from a fork) | Delete the `TRANSITIONAL` function in `scripts/stages/60_workspace.sh` and its call, and the `JACOB_*` and `UTAV19_SSH` settings in `scripts/config.sh`. Until then, keep every package's `jacob` branch on GitHub: the script switches cars to them, and stops with an error if one is gone. |
 | All of the above | Delete this section. |
 
 After each change, on each car:
