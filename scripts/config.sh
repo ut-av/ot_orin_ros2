@@ -64,8 +64,7 @@ LIDAR_HOST_ADDRESS="192.168.0.1/24"
 # --- System -----------------------------------------------------------------
 # Every car is flashed with this JetPack; "JetPack version" on the website's Car
 # Bring-Up page says why. The check only warns on a mismatch; roboracer_ws's
-# airfield.yaml (base_image:) is what actually has to agree. utav19, the
-# development car, is the one car still on 39.2.0 (JetPack 7.2.0).
+# airfield.yaml (base_image:) is what actually has to agree.
 FLEET_L4T_RELEASE="39.2.1"     # JetPack 7.2.1
 
 SWAP_SIZE_GB=16
