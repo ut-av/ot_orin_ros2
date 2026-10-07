@@ -40,42 +40,30 @@ reason this repository is private: keep it out of the website.
 
 ## Branches, and what to change as the `jacob` PRs merge
 
-For now every car runs `jacob` branches of several repositories. They merge
-separately, and each has its own follow-up. Merge the airfield tool first: its
-recipes and roboracer_ws both rely on its new features (the shared workspace
-mount, `pull_base_image`), and break with the old tool.
+roboracer_ws and its package repos are merged into their normal branches, so
+cars follow `master` for those. Two pieces still run from `jacob`, because
+roboracer_ws relies on their new features (the shared workspace mount,
+`pull_base_image`) and they break with the July versions on `master`:
 
 | When this merges into `master` | Then |
 |---|---|
 | `airfield/airfield` (the tool) | Set `AIRFIELD_REF="master"` in `scripts/config.sh`. |
-| `airfield/packages` (the recipes), after the tool | Set `AIRFIELD_RECIPES_REF="master"`. |
-| `ut-av/roboracer_ws`, after the tool | Set `ROBORACER_WS_REF="master"` straight away. New cars clone that branch, so the setup fails once `jacob` is deleted on GitHub. |
-| This repository | Nothing to change. The website's clone command gets `master`, so merge this when the website's setup pages go live: until then a clone gets the old script. |
-| The package repos: the `ut-av` ones whose `jacob` is on GitHub (`av_imitation` is merged already), plus `amrl_maps`, `amrl_msgs` (ut-amrl) and `mpu6050driver` (nathantsoi), whose `jacob` is only on utav19 because we can't push to those repos (they take a pull request from a fork) | Delete the `TRANSITIONAL` function in `scripts/stages/60_workspace.sh` and its call, and the `JACOB_*` and `UTAV19_SSH` settings in `scripts/config.sh`. Until then, keep every package's `jacob` branch on GitHub: the script switches cars to them, and stops with an error if one is gone. |
-| All of the above | Delete this section. |
+| `airfield/packages` (the recipes), after the tool | Set `AIRFIELD_RECIPES_REF="master"`. Then delete this section. |
 
 After each change, on each car:
 
 ```bash
 git -C ~/ot_orin_ros2 pull
-sudo ~/ot_orin_ros2/scripts/bootstrap.sh --only airfield,workspace,build
+sudo ~/ot_orin_ros2/scripts/bootstrap.sh --update --only airfield,workspace,build
 ```
 
 It moves airfield and its recipes over by itself. It never switches the
-branch of a repo that already exists, because someone's work might be on it.
-For `~/roboracer_ws` it prints the command to switch. Once the package repos
-are merged, switch each car's packages back to the branch `airfield.yaml`
-lists for them:
-
-```bash
-cd ~/roboracer_ws
-for pair in amrl_maps:ros2 amrl_msgs:master av_description:master av_imitation:master \
-            av_navigation:master av_recorder:master av_sim:master leg_detector:main \
-            mpu6050driver:main orin_rp2_csi:master; do
-  p=${pair%%:*}; b=${pair#*:}
-  git -C packages/$p fetch origin && git -C packages/$p switch $b && git -C packages/$p pull --ff-only
-done
-```
+branch or source of a repo that already exists, because someone's work might
+be on it. The workspace stage prints the commands instead: for `~/roboracer_ws`
+when it's on another branch, and for each package repo that isn't on the
+repository and branch `roboracer_ws/airfield.yaml` lists. Cars set up before
+October 2026 see this once: their packages were on `jacob` branches, and
+`amrl_msgs` now comes from `ut-av/amrl_msgs`.
 
 ## Adding a step
 
