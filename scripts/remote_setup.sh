@@ -54,6 +54,6 @@ echo "Copying $REPO_DIR to $DEST:/tmp/ot_orin_ros2 ..."
 tar -C "$REPO_DIR" --exclude=.git -czf - . |
     ssh "$DEST" 'rm -rf /tmp/ot_orin_ros2 && mkdir -p /tmp/ot_orin_ros2 && tar -C /tmp/ot_orin_ros2 -xzf -'
 
-# -t gives sudo (and utav19's password prompt, in the workspace stage) a terminal.
+# -t gives sudo's password prompt a terminal.
 # (The odd-looking expansion keeps macOS's bash 3.2 happy when there are no options.)
 ssh -t "$DEST" sudo bash /tmp/ot_orin_ros2/scripts/bootstrap.sh "$CAR_NAME" ${BOOTSTRAP_ARGS[@]+"${BOOTSTRAP_ARGS[@]}"}

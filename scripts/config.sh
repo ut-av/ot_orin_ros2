@@ -29,19 +29,8 @@ SKIP_SIMULATOR=1
 # Packages that need an airfield.yaml before anything can be built. vnc, rviz2
 # and foxglove_bridge are part of roboracer_ws itself; the rest are cloned by
 # `airfield subpackages checkout`.
-REQUIRED_PACKAGES=(amrl_maps amrl_msgs av_description av_navigation leg_detector
-                   mpu6050driver orin_rp2_csi ut_automata vnc rviz2 foxglove_bridge)
-
-# TRANSITIONAL (delete once the package repos' `jacob` work is merged into the
-# branches roboracer_ws/airfield.yaml lists; see stages/60_workspace.sh).
-# Packages whose `jacob` branch is on GitHub:
-JACOB_ON_GITHUB=(av_description av_navigation av_recorder av_sim leg_detector
-                 orin_rp2_csi)
-# Packages whose `jacob` branch exists only on utav19, because nobody here can
-# push to their upstream repos (ut-amrl, nathantsoi). utav19 predates the
-# utavXX account naming, so its account is still `orin`.
-JACOB_ON_UTAV19=(amrl_maps amrl_msgs mpu6050driver)
-UTAV19_SSH="orin@10.1.0.119"
+REQUIRED_PACKAGES=(amrl_msgs av_description av_navigation leg_detector orin_rp2_csi
+                   ut_automata vnc rviz2 foxglove_bridge)
 
 # --- Network ----------------------------------------------------------------
 WIFI_SSID="utexas-iot"

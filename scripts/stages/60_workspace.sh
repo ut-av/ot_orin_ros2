@@ -19,7 +19,7 @@ stage_workspace() {
     workspace_up_to_date          # first: a newer airfield.yaml can list more repos
     workspace_subpackages
     workspace_submodules
-    workspace_jacob_branches      # TRANSITIONAL, see below
+    workspace_package_sources
     workspace_packages_up_to_date
     workspace_check_packages
     workspace_air
@@ -50,7 +50,7 @@ _up_to_date() {
     local dir=$1 name=$2 upstream remote branch url out tip
     upstream=$(as_user git -C "$dir" rev-parse --abbrev-ref --symbolic-full-name '@{upstream}' 2>/dev/null || true)
     if [ -z "$upstream" ]; then
-        # For example the jacob branches copied from utav19.
+        # For example a branch made on the car itself.
         ok "$name: tracks no GitHub branch, so there's nothing to compare"
         return 0
     fi
@@ -149,72 +149,54 @@ workspace_submodules() {
 }
 
 # ---------------------------------------------------------------------------
-# TRANSITIONAL: delete this function (and its call in stage_workspace, and the
-# JACOB_* settings in config.sh) once each package's `jacob` work is merged
-# into the branch roboracer_ws/airfield.yaml lists for it.
-#
-# Until then, the branches the checkout gets mostly lack the package's
-# airfield.yaml, plus some fixes for ROS 2 Jazzy and Ubuntu 24.04, and nothing
-# builds without them. Those live on a `jacob` branch in each repo.
-# ---------------------------------------------------------------------------
-workspace_jacob_branches() {
-    step "Package branches: jacob (until the package PRs are merged)"
-    local p dir branch
+# _subpackage_sources: "<name> <url> <version>" for each repo airfield.yaml lists.
+_subpackage_sources() {
+    awk '/^subprojects:/ { in_list = 1; next }
+         in_list && /^[^ #]/ { in_list = 0 }
+         !in_list { next }
+         /^  [A-Za-z0-9_.-]+:[[:space:]]*$/ {
+             if (name != "") print name, url, version
+             name = $1; sub(/:$/, "", name); url = ""; version = ""; next }
+         /^    url:/ { url = $2 }
+         /^    version:/ { version = $2 }
+         END { if (name != "") print name, url, version }' "$WS_DIR/airfield.yaml"
+}
 
-    # The ut-av repos whose `jacob` is on GitHub and not merged yet.
-    for p in "${JACOB_ON_GITHUB[@]}"; do
-        dir="$WS_DIR/packages/$p"
+# _repo_id URL: the same string for every way of writing one GitHub repo.
+_repo_id() {
+    local u=${1%.git}
+    u=${u#https://}; u=${u#http://}; u=${u#ssh://}; u=${u#git@}
+    u=${u/github.com:/github.com/}
+    echo "${u,,}"
+}
+
+workspace_package_sources() {
+    step "Package repos come from where airfield.yaml says"
+    # A car set up earlier can have a package from another repository (amrl_msgs
+    # moved from ut-amrl to ut-av) or on another branch (the jacob branches used
+    # until the package PRs were merged). As everywhere in this stage, an
+    # existing repo is never switched: this prints the commands instead.
+    local name url version dir have branch git_c wrong=()
+    while read -r name url version; do
+        dir="$WS_DIR/packages/$name"
         [ -d "$dir/.git" ] || continue
-        branch=$(as_user git -C "$dir" rev-parse --abbrev-ref HEAD)
-        if [ "$branch" = jacob ]; then
-            ok "$p: on jacob"
-        elif git_clean "$dir"; then
-            run_as_user git -C "$dir" switch jacob
-        else
-            warn "$p: on $branch with uncommitted changes; not switching it to jacob"
+        have=$(as_user git -C "$dir" remote get-url origin 2>/dev/null || true)
+        branch=$(as_user git -C "$dir" rev-parse --abbrev-ref HEAD 2>/dev/null || true)
+        git_c="git -C ~/$WS_NAME/packages/$name"
+        if [ -n "$url" ] && [ "$(_repo_id "$have")" != "$(_repo_id "$url")" ]; then
+            warn "$name comes from $have, but airfield.yaml lists $url. To switch: $git_c remote set-url origin $url && $git_c fetch origin && $git_c switch $version && $git_c pull --ff-only"
+            wrong+=("$name")
+        elif [ -n "$version" ] && [ "$branch" != HEAD ] && [ "$branch" != "$version" ]; then
+            # (HEAD means a tag is checked out, as airfield.yaml asks for librealsense.)
+            warn "$name is on branch $branch, but airfield.yaml lists $version. To switch: $git_c fetch origin && $git_c switch $version && $git_c pull --ff-only"
+            wrong+=("$name")
         fi
-    done
-
-    # amrl_maps, amrl_msgs (ut-amrl) and mpu6050driver (nathantsoi): nobody
-    # here can push to those repos, so their `jacob` branch only exists on
-    # utav19. Copy it from there, over SSH.
-    local need=()
-    for p in "${JACOB_ON_UTAV19[@]}"; do
-        dir="$WS_DIR/packages/$p"
-        [ -d "$dir/.git" ] || continue
-        if as_user git -C "$dir" rev-parse -q --verify refs/heads/jacob >/dev/null; then
-            branch=$(as_user git -C "$dir" rev-parse --abbrev-ref HEAD)
-            if [ "$branch" = jacob ]; then
-                ok "$p: on jacob"
-            elif git_clean "$dir"; then
-                run_as_user git -C "$dir" switch jacob
-            else
-                warn "$p: on $branch with uncommitted changes; not switching it to jacob"
-            fi
-        else
-            need+=("$p")
-        fi
-    done
-    [ ${#need[@]} -gt 0 ] || return 0
-
-    local host=${UTAV19_SSH#*@}
-    if ! timeout 5 bash -c "</dev/tcp/$host/22" 2>/dev/null; then
-        warn "can't reach utav19 ($UTAV19_SSH) to copy ${need[*]}"
-        todo "Copy the jacob branches of ${need[*]} from utav19 (it has to be on and reachable), by re-running: sudo $0 --only workspace,build"
-        return 0
+    done < <(_subpackage_sources)
+    if [ ${#wrong[@]} -eq 0 ]; then
+        ok "all of them"
+    else
+        todo "Move ${wrong[*]} to the repo and branch roboracer_ws's airfield.yaml lists, with the commands printed by the workspace stage (also in $LOG)"
     fi
-    # One SSH connection for all three, so utav19's password is asked once.
-    local ssh_cmd="ssh -o ControlMaster=auto -o ControlPath=/tmp/ot-orin-utav19-%C -o ControlPersist=60 -o StrictHostKeyChecking=accept-new"
-    info "copying ${need[*]} from utav19; it may ask for utav19's password"
-    for p in "${need[@]}"; do
-        if run_as_user env GIT_SSH_COMMAND="$ssh_cmd" \
-               git -C "$WS_DIR/packages/$p" fetch "$UTAV19_SSH:roboracer_ws/packages/$p" jacob; then
-            run_as_user git -C "$WS_DIR/packages/$p" switch -c jacob FETCH_HEAD
-        else
-            warn "couldn't copy $p's jacob branch from utav19"
-            todo "Copy the jacob branch of $p from utav19, by re-running: sudo $0 --only workspace,build"
-        fi
-    done
 }
 
 workspace_packages_up_to_date() {
