@@ -216,8 +216,10 @@ system_hold_jetpack() {
     # then update FLEET_L4T_RELEASE in config.sh and base_image: in
     # roboracer_ws's airfield.yaml, and re-run the build stage on each car.
     local installed held to_hold=()
+    # The status's second letter says whether a package is installed. The first
+    # turns from "i" to "h" once it's held, so match on the second.
     installed=$(dpkg-query -W -f='${db:Status-Abbrev} ${Package}\n' 'nvidia-l4t-*' 2>/dev/null |
-                awk '$1 == "ii" { print $2 }')
+                awk 'substr($1, 2, 1) == "i" { print $2 }')
     held=$(apt-mark showhold)
     local p
     for p in $installed; do
