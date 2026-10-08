@@ -49,6 +49,7 @@ WG_ALLOWED_IPS="10.0.0.0/24,10.1.0.0/16,10.2.0.0/16,10.3.0.0/16"
 # (enP8p1s0 on the Orin Nano dev kit).
 LIDAR_IFACE=""
 LIDAR_HOST_ADDRESS="192.168.0.1/24"
+LIDAR_ADDRESS="192.168.0.10"
 
 # --- System -----------------------------------------------------------------
 # Every car is flashed with this JetPack; "JetPack version" on the website's Car
