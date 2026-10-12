@@ -8,14 +8,13 @@ DOCS_URL="https://ut-av.pages.dev"
 
 # --- Software versions ------------------------------------------------------
 #
-# Until the `jacob` pull requests are merged, every car runs the `jacob` branch
-# of airfield, its dependency recipes, and roboracer_ws. As each one merges, set
-# its ref below to `master`. The README's "Branches" section gives the order and
-# what else changes.
+# The branches every car follows. `--update` brings a car up to their newest
+# commit; changing a ref here moves airfield and its recipes over on the next
+# run of the airfield stage.
 AIRFIELD_REPO="https://github.com/airfield/airfield.git"
-AIRFIELD_REF="jacob"
+AIRFIELD_REF="master"
 AIRFIELD_RECIPES_REPO="https://github.com/airfield/packages.git"
-AIRFIELD_RECIPES_REF="jacob"
+AIRFIELD_RECIPES_REF="master"
 ROBORACER_WS_REPO="https://github.com/ut-av/roboracer_ws.git"
 ROBORACER_WS_REF="master"
 
