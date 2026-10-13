@@ -38,33 +38,6 @@ Everything you might change lives in `scripts/config.sh`. Don't change the
 stage scripts for these. `config.sh` holds the Wi-Fi password, which is one
 reason this repository is private: keep it out of the website.
 
-## Branches, and what to change as the `jacob` PRs merge
-
-roboracer_ws and its package repos are merged into their normal branches, so
-cars follow `master` for those. Two pieces still run from `jacob`, because
-roboracer_ws relies on their new features (the shared workspace mount,
-`pull_base_image`) and they break with the July versions on `master`:
-
-| When this merges into `master` | Then |
-|---|---|
-| `airfield/airfield` (the tool) | Set `AIRFIELD_REF="master"` in `scripts/config.sh`. |
-| `airfield/packages` (the recipes), after the tool | Set `AIRFIELD_RECIPES_REF="master"`. Then delete this section. |
-
-After each change, on each car:
-
-```bash
-git -C ~/ot_orin_ros2 pull
-sudo ~/ot_orin_ros2/scripts/bootstrap.sh --update --only airfield,workspace,build
-```
-
-It moves airfield and its recipes over by itself. It never switches the
-branch or source of a repo that already exists, because someone's work might
-be on it. The workspace stage prints the commands instead: for `~/roboracer_ws`
-when it's on another branch, and for each package repo that isn't on the
-repository and branch `roboracer_ws/airfield.yaml` lists. Cars set up before
-October 2026 see this once: their packages were on `jacob` branches, and
-`amrl_msgs` now comes from `ut-av/amrl_msgs`.
-
 ## Adding a step
 
 Keep to the pattern the scripts already use (see [scripts/lib.sh](scripts/lib.sh)):
