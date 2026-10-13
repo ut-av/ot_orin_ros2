@@ -131,8 +131,47 @@ EOF
 
 desktop_rotation() {
     step "Turn the screen upside down"
-    # The screen is mounted upside down on the car. xrandr flips the picture;
-    # the xinput matrix flips the touch input to match.
+    # The screen is mounted upside down on the car. GNOME turns the picture
+    # from monitors.xml, and turns it again every time the screen reconnects.
+    # A one-off xrandr at login doesn't survive that: unplugging a keyboard, or
+    # a jolt while driving, put utav02's picture back the right way up, which
+    # on the car is upside down. GNOME recognises the fleet's 5" Addi-Data
+    # screen by these vendor, product and serial values (from its DisplayConfig
+    # D-Bus interface). It reads the file at login.
+    _user_file "$TARGET_HOME/.config/monitors.xml" 644 <<'EOF'
+<monitors version="2">
+  <configuration>
+    <logicalmonitor>
+      <x>0</x>
+      <y>0</y>
+      <scale>1</scale>
+      <primary>yes</primary>
+      <transform>
+        <rotation>upside_down</rotation>
+        <flipped>no</flipped>
+      </transform>
+      <monitor>
+        <monitorspec>
+          <connector>DP-1</connector>
+          <vendor>ADA</vendor>
+          <product>0x0004</product>
+          <serial>0x00000001</serial>
+        </monitorspec>
+        <mode>
+          <width>800</width>
+          <height>480</height>
+          <rate>65.681442260742188</rate>
+        </mode>
+      </monitor>
+    </logicalmonitor>
+  </configuration>
+</monitors>
+EOF
+    if [ "$WROTE" = 1 ]; then
+        needs_reboot "the screen stays upside down when it reconnects"
+    fi
+    # At login: xrandr turns a screen that monitors.xml doesn't match (another
+    # model); the xinput matrix flips the touch input to match the picture.
     _user_file "$TARGET_HOME/.config/autostart/rotate-display.desktop" 644 <<'EOF'
 [Desktop Entry]
 Type=Application
