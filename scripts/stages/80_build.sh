@@ -12,6 +12,7 @@ stage_build() {
     build_base_image
     if [ "$BASE_IMAGE_OK" = 1 ]; then
         build_packages
+        build_image_only_packages
     fi
 }
 
@@ -71,4 +72,24 @@ build_packages() {
     else
         run_as_user env -C "$WS_DIR" scripts/build
     fi
+}
+
+build_image_only_packages() {
+    step "Remote desktop images (${IMAGE_ONLY_PACKAGES[*]})"
+    # The plans show RViz on a VNC desktop. Those two images have no code to
+    # compile, so scripts/build skips them, and the first plan that uses them
+    # would otherwise stop for minutes to download and install them (the
+    # desktop image alone is several GB). airfield tags each image :latest
+    # when it builds it; a no-op rebuild of an up-to-date image takes a second.
+    local p missing=()
+    for p in "${IMAGE_ONLY_PACKAGES[@]}"; do
+        as_user docker image inspect "airfield-pkg-$p:latest" >/dev/null 2>&1 || missing+=("$p")
+    done
+    if [ ${#missing[@]} -eq 0 ] && [ "$UPDATE" = 0 ]; then
+        ok "built: ${IMAGE_ONLY_PACKAGES[*]}"
+        return 0
+    fi
+    for p in "${IMAGE_ONLY_PACKAGES[@]}"; do
+        run_as_user env -C "$WS_DIR" airfield package build "$p"
+    done
 }

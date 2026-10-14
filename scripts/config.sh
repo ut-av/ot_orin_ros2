@@ -25,11 +25,16 @@ WS_NAME="roboracer_ws"
 # Don't download the 2 GB desktop simulator. The car never uses it.
 SKIP_SIMULATOR=1
 
-# Packages that need an airfield.yaml before anything can be built. vnc, rviz2
-# and foxglove_bridge are part of roboracer_ws itself; the rest are cloned by
+# Packages that need an airfield.yaml before anything can be built. vnc and
+# rviz2 are part of roboracer_ws itself; the rest are cloned by
 # `airfield subpackages checkout`.
 REQUIRED_PACKAGES=(amrl_msgs av_description av_navigation leg_detector orin_rp2_csi
-                   ut_automata vnc rviz2 foxglove_bridge)
+                   ut_automata vnc rviz2)
+
+# Packages with no code to compile, only a container image: the VNC desktop
+# and RViz, which the plans draw on display :9. The build stage makes their
+# images ahead of time.
+IMAGE_ONLY_PACKAGES=(vnc rviz2)
 
 # --- Network ----------------------------------------------------------------
 WIFI_SSID="utexas-iot"
