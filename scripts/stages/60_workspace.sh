@@ -234,6 +234,8 @@ workspace_air() {
     # the VNC display (:9). The data folder is where av_recorder saves bags and
     # av_imitation keeps datasets and models: each container is deleted when
     # its pane exits, so anything they write outside a shared folder is lost.
+    # The params folder holds each camera's calibration.txt, which the camera
+    # node (orin_rp2_csi) reads from ~/roboracer_ws/params inside its container.
     # $UID stays literal: airfield fills it in.
     local air="$WS_DIR/.air"
     if [ -f "$air" ]; then
@@ -248,6 +250,12 @@ workspace_air() {
             warn "$air doesn't share ~/$WS_NAME/data, so rosbags recorded on this car are deleted when the recorder's container exits"
             todo "Add '  - ~/$WS_NAME/data' under mounts: in $air, so recordings are kept; see $DOCS_URL/tools/airfield/#the-air-file"
         fi
+        if grep -qE "^[[:space:]]*-[[:space:]]*[^#[:space:]]*roboracer_ws/params/?[[:space:]]*\$" "$air"; then
+            ok "$air shares ~/$WS_NAME/params"
+        else
+            warn "$air doesn't share ~/$WS_NAME/params, so the camera node can't read its calibration and /camera_0/image_rect never publishes"
+            todo "Add '  - ~/$WS_NAME/params' under mounts: in $air, so the camera finds its calibration; see $DOCS_URL/tools/airfield/#the-air-file"
+        fi
         return 0
     fi
     write_file "$air" 644 "$TARGET_USER:$TARGET_GROUP" <<'EOF'
@@ -259,5 +267,7 @@ mounts:
   - /run/user/$UID/gdm
   # keep rosbags, datasets and models: containers are deleted when their pane exits
   - ~/roboracer_ws/data
+  # camera calibration files (params/cameras/<id>/calibration.txt)
+  - ~/roboracer_ws/params
 EOF
 }
