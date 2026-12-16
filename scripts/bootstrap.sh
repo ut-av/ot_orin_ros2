@@ -29,7 +29,7 @@ LOG=/var/log/ot_orin_ros2.log
 
 usage() {
     cat <<EOF
-Usage: sudo $0 [<car-name>] [options]
+Usage: [sudo] $0 [<car-name>] [options]
 
   <car-name>     utavXX or atXX. Sets the hostname and the VPN address. Optional
                  when the hostname or the login account already has that form.
@@ -41,6 +41,7 @@ Usage: sudo $0 [<car-name>] [options]
   --user NAME    the car's login account (default: the account that ran sudo)
 
 Stages, in order: ${ALL_STAGES[*]}
+Note: --only airfield,workspace,build (any subset) runs without sudo.
 EOF
 }
 
@@ -76,7 +77,24 @@ selected() {
     if [ -n "$ONLY" ]; then [[ ",$ONLY," == *",$1,"* ]]; else [[ ",$SKIP," != *",$1,"* ]]; fi
 }
 
-[ "$(id -u)" = 0 ] || die "Run this with sudo: sudo $0 ${ORIG_ARGS[*]}"
+needs_root=0
+for s in "${ALL_STAGES[@]}"; do
+    selected "$s" || continue
+    case "$s" in
+        airfield|workspace|build) ;;
+        *) needs_root=1 ;;
+    esac
+done
+
+if [ "$(id -u)" != 0 ]; then
+    [ "$needs_root" = 0 ] || die "Run this with sudo (only airfield, workspace, build can run without root): sudo $0 ${ORIG_ARGS[*]}"
+    current_user=$(id -un)
+    if [ -n "$TARGET_USER" ] && [ "$TARGET_USER" != "$current_user" ]; then
+        die "Running for another user (--user $TARGET_USER) requires sudo."
+    fi
+    TARGET_USER=$current_user
+    LOG="${XDG_CACHE_HOME:-$HOME/.cache}/ot_orin_ros2.log"
+fi
 
 # On a failure: say where, say where the details are, and list the to-dos
 # noted so far, since one of them can be the cause (say, code that's behind
@@ -192,5 +210,6 @@ main() {
 if [ "$CHECK_ONLY" = 1 ]; then
     main 2>&1
 else
+    mkdir -p "$(dirname "$LOG")"
     main 2>&1 | tee -a "$LOG"
 fi

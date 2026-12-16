@@ -56,6 +56,13 @@ run() {
 # the docker and colcon output they introduce, and a failed build would look
 # like it printed nothing.
 as_user() {
+    if [ "$(id -u)" != 0 ] && [ "$(id -un)" = "$TARGET_USER" ]; then
+        env -C "$TARGET_HOME" HOME="$TARGET_HOME" \
+            PATH="$TARGET_HOME/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin" \
+            PYTHONUNBUFFERED=1 \
+            "$@"
+        return
+    fi
     sudo -u "$TARGET_USER" -H -- env -C "$TARGET_HOME" \
         PATH="$TARGET_HOME/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin" \
         PYTHONUNBUFFERED=1 \
@@ -94,15 +101,23 @@ write_file() {
         if [ -f "$path" ]; then info "would update $path"; else info "would create $path"; fi
         return 0
     fi
-    if [ "$owner" = root:root ]; then
+    local install_opts=(-m "$mode")
+    if [ "$(id -u)" != 0 ]; then
+        local target_owner=${owner%%:*}
+        [ "$target_owner" = "$(id -un)" ] || die "Writing $path as $owner requires sudo"
         mkdir -p "$(dirname "$path")"
     else
-        sudo -u "${owner%%:*}" mkdir -p "$(dirname "$path")"
+        install_opts+=(-o "${owner%%:*}" -g "${owner##*:}")
+        if [ "$owner" = root:root ]; then
+            mkdir -p "$(dirname "$path")"
+        else
+            sudo -u "${owner%%:*}" mkdir -p "$(dirname "$path")"
+        fi
     fi
     if [ -f "$path" ] && [ ! -e "$path.bak" ]; then
         cp -a "$path" "$path.bak"
     fi
-    install -m "$mode" -o "${owner%%:*}" -g "${owner##*:}" "$tmp" "$path"
+    install "${install_opts[@]}" "$tmp" "$path"
     rm -f "$tmp"
     info "wrote $path"
 }

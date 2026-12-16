@@ -208,7 +208,7 @@ workspace_packages_up_to_date() {
         _up_to_date "$WS_DIR/packages/$p" "$p"
     done
     if [ ${#STALE[@]} -gt 0 ]; then
-        todo "Bring ${STALE[*]} up to date with GitHub, by re-running with --update: sudo $0 --update (it only moves repos without uncommitted changes or commits of their own)."
+        todo "Bring ${STALE[*]} up to date with GitHub, by re-running with --update: $0 --only airfield,workspace,build --update (it only moves repos without uncommitted changes or commits of their own)."
     fi
 }
 

@@ -14,7 +14,7 @@ CACHE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}"
 CACHE_FILE="$CACHE_DIR/utav-update-status"
 LOCK_FILE="$CACHE_DIR/utav-update-status.lock"
 MAX_AGE="${UTAV_UPDATE_CACHE_TTL:-300}"
-UPDATE_CMD="sudo ~/ot_orin_ros2/scripts/bootstrap.sh --update"
+UPDATE_CMD="~/ot_orin_ros2/scripts/bootstrap.sh --only airfield,workspace,build --update"
 AIRFIELD_UPDATE_CMD="airfield system update"
 
 MODE=""
