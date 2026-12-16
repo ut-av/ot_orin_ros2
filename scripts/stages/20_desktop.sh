@@ -14,6 +14,7 @@ stage_desktop() {
     desktop_launchers
     desktop_rotation
     desktop_gnome_settings
+    desktop_disable_update_notifier
     desktop_tmux
     desktop_plan_control
 }
@@ -64,7 +65,7 @@ conky.config = {
     own_window_title = 'Conky',
     alignment = 'top_left',
     gap_x = 80,
-    gap_y = 50,
+    gap_y = 25,
     minimum_width = 300, minimum_height = 200,
     maximum_width = 520,
     draw_shades = false,
@@ -88,12 +89,12 @@ ${color grey}  WG IP: ${color white}${addr wg0}
 
 ${color grey}CPU: ${color white}${cpu}%
 ${cpubar 6,180}${color}
-${cpugraph 40,180 000000 ff0000}
+${cpugraph 30,180 000000 ff0000}
 ${execpi 15 $HOME/.local/bin/check_updates.sh --conky}
 
 ${color grey}RAM: ${color white}${mem} / ${memmax}
 ${membar 6,180}${color}
-${memgraph 40,180 000000 00ff00}
+${memgraph 30,180 000000 00ff00}
 ]]
 EOF
     if [ "$WROTE" = 1 ] && [ "$CHECK_ONLY" = 0 ]; then
@@ -201,6 +202,7 @@ GNOME_SETTINGS=(
     "org.gnome.shell favorite-apps|['car.desktop', 'org.gnome.Nautilus.desktop', 'org.gnome.Terminal.desktop', 'shutdown.desktop']"
     "org.gnome.desktop.notifications show-banners|false"                  # no pop-ups over the car's screen
     "com.ubuntu.update-notifier no-show-notifications|true"
+    "com.ubuntu.update-notifier hide-reboot-notification|true"
 )
 
 # gsettings talks to the user's desktop session over D-Bus. Use the running
@@ -236,6 +238,29 @@ desktop_gnome_settings() {
                 info "+ gsettings set $schema $key \"$want\""
                 _gsettings set "$schema" "$key" "$want" 2>/dev/null ||
                     warn "couldn't set $schema $key"
+            fi
+        fi
+    done
+}
+
+desktop_disable_update_notifier() {
+    step "Disable Ubuntu Software Updater pop-ups"
+    # JetPack L4T packages are intentionally pinned and apt updates are managed
+    # by course staff; hide update-notifier autostart so students aren't
+    # prompted to upgrade packages or reboot the car.
+    _user_file "$TARGET_HOME/.config/autostart/update-notifier.desktop" 644 <<'EOF'
+[Desktop Entry]
+Hidden=true
+EOF
+    local proc
+    for proc in update-notifier update-manager; do
+        if pgrep -u "$TARGET_USER" -x "$proc" >/dev/null 2>&1; then
+            if [ "$CHECK_ONLY" = 1 ]; then
+                _mark_changed
+                info "would stop running $proc"
+            else
+                pkill -u "$TARGET_USER" -x "$proc" 2>/dev/null || true
+                info "stopped $proc"
             fi
         fi
     done
