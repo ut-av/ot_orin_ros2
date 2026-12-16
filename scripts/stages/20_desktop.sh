@@ -142,9 +142,10 @@ EOF
     _user_file "$TARGET_HOME/.local/share/applications/shutdown.desktop" 644 <<'EOF'
 [Desktop Entry]
 Name=Shutdown
-Exec=bash -c 'if zenity --question --text="Are you sure you want to shutdown the computer?" --title="Confirm Shutdown" --width=300; then systemctl poweroff; fi'
+Exec=bash -c 'exec 9>>"${XDG_RUNTIME_DIR:-/tmp}/shutdown-confirm-$(id -u).lock"; flock -n 9 || exit 0; if zenity --question --text="Are you sure you want to shutdown the computer?" --title="Confirm Shutdown" --width=300; then systemctl poweroff; fi'
 Comment=Shutdown the computer
 Terminal=false
+StartupNotify=false
 Type=Application
 Icon=system-shutdown
 EOF
