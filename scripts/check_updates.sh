@@ -160,8 +160,9 @@ _evaluate_cache() {
 }
 
 _join_outdated() {
-    local IFS=', '
-    printf '%s' "${OUTDATED[*]}"
+    local joined
+    printf -v joined '%s, ' "${OUTDATED[@]}"
+    printf '%s' "${joined%, }"
 }
 
 case "$MODE" in
