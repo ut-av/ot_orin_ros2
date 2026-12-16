@@ -100,10 +100,17 @@ EOF
     if [ "$CHECK_ONLY" = 0 ] && pgrep -u "$TARGET_USER" -x gnome-shell >/dev/null 2>&1; then
         if [ "$WROTE" = 1 ]; then
             pkill -u "$TARGET_USER" -x conky 2>/dev/null || true
-            sleep 0.5
+            local _i
+            for _i in 1 2 3 4 5 6; do
+                pgrep -u "$TARGET_USER" -x conky >/dev/null 2>&1 || break
+                sleep 0.5
+            done
         fi
         if ! pgrep -u "$TARGET_USER" -x conky >/dev/null 2>&1; then
-            as_user sh -c 'DISPLAY=:0 nohup /usr/bin/conky </dev/null >/dev/null 2>&1 &'
+            local xauth="/run/user/$TARGET_UID/gdm/Xauthority"
+            [ -f "$xauth" ] || xauth="$TARGET_HOME/.Xauthority"
+            as_user sh -c "DISPLAY=:0 XAUTHORITY='$xauth' nohup /usr/bin/conky </dev/null >/dev/null 2>&1 &"
+            sleep 0.5
         fi
     fi
     _user_file "$TARGET_HOME/.config/autostart/conky.desktop" 644 <<'EOF'
