@@ -47,8 +47,10 @@ EOF
 
 desktop_conky() {
     step "Status overlay on the desktop (conky)"
-    # Car name, Wi-Fi and VPN addresses, CPU and RAM, drawn on the wallpaper.
-    # The Wi-Fi address is what you SSH to before the VPN is registered.
+    # Car name, Wi-Fi and VPN addresses, CPU, upstream update status and RAM,
+    # drawn on the wallpaper. The Wi-Fi address is what you SSH to before the
+    # VPN is registered.
+    _user_file "$TARGET_HOME/.local/bin/check_updates.sh" 755 <"$THIS_DIR/check_updates.sh"
     _user_file "$TARGET_HOME/.config/conky/conky.conf" 644 <<'EOF'
 conky.config = {
     update_interval = 1,
@@ -63,7 +65,7 @@ conky.config = {
     gap_x = 80,
     gap_y = 50,
     minimum_width = 300, minimum_height = 200,
-    maximum_width = 300,
+    maximum_width = 520,
     draw_shades = false,
     draw_outline = false,
     draw_borders = false,
@@ -86,12 +88,16 @@ ${color grey}  WG IP: ${color white}${addr wg0}
 ${color grey}CPU: ${color white}${cpu}%
 ${cpubar 6,180}${color}
 ${cpugraph 40,180 000000 ff0000}
+${execpi 15 $HOME/.local/bin/check_updates.sh --conky}
 
 ${color grey}RAM: ${color white}${mem} / ${memmax}
 ${membar 6,180}${color}
 ${memgraph 40,180 000000 00ff00}
 ]]
 EOF
+    if [ "$WROTE" = 1 ] && [ "$CHECK_ONLY" = 0 ]; then
+        pkill -USR1 -u "$TARGET_USER" -x conky 2>/dev/null || true
+    fi
     _user_file "$TARGET_HOME/.config/autostart/conky.desktop" 644 <<'EOF'
 [Desktop Entry]
 Type=Application

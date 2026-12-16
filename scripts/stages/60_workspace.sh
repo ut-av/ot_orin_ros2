@@ -23,6 +23,7 @@ stage_workspace() {
     workspace_packages_up_to_date
     workspace_check_packages
     workspace_air
+    workspace_update_check
 }
 
 workspace_clone() {
@@ -270,4 +271,22 @@ mounts:
   # camera calibration files (params/cameras/<id>/calibration.txt)
   - ~/roboracer_ws/params
 EOF
+}
+
+workspace_update_check() {
+    step "Workspace update notice (bash startup)"
+    # Show upstream status at interactive bash startup and keep the helper
+    # shared with Conky installed even when only the workspace stage runs.
+    write_file "$TARGET_HOME/.local/bin/check_updates.sh" 755 "$TARGET_USER:$TARGET_GROUP" <"$THIS_DIR/check_updates.sh"
+    if grep -qs 'check_updates\.sh' "$TARGET_HOME/.bashrc"; then
+        ok "$TARGET_HOME/.bashrc checks for workspace updates"
+    else
+        run_as_user sh -c "cat >> '$TARGET_HOME/.bashrc'" <<'EOF'
+
+# Show workspace upstream update status on interactive shells (ot_orin_ros2)
+if [[ $- == *i* ]] && [ -x "$HOME/.local/bin/check_updates.sh" ]; then
+    "$HOME/.local/bin/check_updates.sh" --bash
+fi
+EOF
+    fi
 }
