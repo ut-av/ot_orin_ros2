@@ -97,8 +97,14 @@ ${membar 6,180}${color}
 ${memgraph 30,180 000000 00ff00}
 ]]
 EOF
-    if [ "$WROTE" = 1 ] && [ "$CHECK_ONLY" = 0 ]; then
-        pkill -USR1 -u "$TARGET_USER" -x conky 2>/dev/null || true
+    if [ "$CHECK_ONLY" = 0 ] && pgrep -u "$TARGET_USER" -x gnome-shell >/dev/null 2>&1; then
+        if [ "$WROTE" = 1 ]; then
+            pkill -u "$TARGET_USER" -x conky 2>/dev/null || true
+            sleep 0.5
+        fi
+        if ! pgrep -u "$TARGET_USER" -x conky >/dev/null 2>&1; then
+            as_user sh -c 'DISPLAY=:0 nohup /usr/bin/conky </dev/null >/dev/null 2>&1 &'
+        fi
     fi
     _user_file "$TARGET_HOME/.config/autostart/conky.desktop" 644 <<'EOF'
 [Desktop Entry]
