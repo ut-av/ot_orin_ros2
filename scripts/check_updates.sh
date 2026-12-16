@@ -1,6 +1,6 @@
 #!/bin/bash
-# Check whether ~/roboracer_ws and its package repos have upstream commits
-# waiting to be pulled on GitHub.
+# Check whether ~/roboracer_ws, its package repos, and Airfield have upstream
+# updates waiting on GitHub.
 #
 # Modes:
 #   --refresh   Query GitHub in parallel and update ~/.cache/utav-update-status
@@ -15,6 +15,7 @@ CACHE_FILE="$CACHE_DIR/utav-update-status"
 LOCK_FILE="$CACHE_DIR/utav-update-status.lock"
 MAX_AGE="${UTAV_UPDATE_CACHE_TTL:-300}"
 UPDATE_CMD="sudo ~/ot_orin_ros2/scripts/bootstrap.sh --update"
+AIRFIELD_UPDATE_CMD="airfield system update"
 
 MODE=""
 case "${1:-}" in
@@ -25,8 +26,6 @@ case "${1:-}" in
         ;;
 esac
 
-[ -d "$WS_DIR/.git" ] || exit 0
-
 _github_https_url() {
     local url=$1
     case "$url" in
@@ -34,6 +33,36 @@ _github_https_url() {
         ssh://git@github.com/*) printf 'https://github.com/%s\n' "${url#ssh://git@github.com/}" ;;
         *)                      printf '%s\n' "$url" ;;
     esac
+}
+
+_airfield_repo_url() {
+    local repo="${AIRFIELD_REPO:-https://github.com/airfield/airfield.git}"
+    case "$repo" in
+        *://*|git@*) _github_https_url "$repo" ;;
+        */*)         printf 'https://github.com/%s.git\n' "$repo" ;;
+        *)           printf 'https://github.com/airfield/airfield.git\n' ;;
+    esac
+}
+
+_installed_airfield_version() {
+    local bin shebang interp ver=""
+    bin=$(command -v airfield 2>/dev/null || true)
+    if [ -z "$bin" ] && [ -x "$HOME/.local/bin/airfield" ]; then
+        bin="$HOME/.local/bin/airfield"
+    fi
+    [ -n "$bin" ] || return 1
+
+    shebang=$(head -n 1 "$bin" 2>/dev/null || true)
+    case "$shebang" in
+        \#!*)
+            interp=${shebang#\#!}
+            interp=${interp#"${interp%%[![:space:]]*}"}
+            # shellcheck disable=SC2086
+            ver=$($interp -c 'import airfield; print(airfield.__version__)' 2>/dev/null || true)
+            ;;
+    esac
+    [ -n "$ver" ] || return 1
+    printf '%s\n' "$ver"
 }
 
 _refresh_cache() {
@@ -47,14 +76,18 @@ _refresh_cache() {
     local tmpdir
     tmpdir=$(mktemp -d) || return 0
 
-    local dirs=("$WS_DIR")
-    local names=("roboracer_ws")
+    local dirs=()
+    local names=()
     local d
-    for d in "$WS_DIR"/packages/*; do
-        [ -e "$d/.git" ] || continue
-        dirs+=("$d")
-        names+=("${d##*/}")
-    done
+    if [ -d "$WS_DIR/.git" ]; then
+        dirs+=("$WS_DIR")
+        names+=("roboracer_ws")
+        for d in "$WS_DIR"/packages/*; do
+            [ -e "$d/.git" ] || continue
+            dirs+=("$d")
+            names+=("${d##*/}")
+        done
+    fi
 
     local i
     for ((i = 0; i < ${#dirs[@]}; i++)); do
@@ -79,16 +112,39 @@ _refresh_cache() {
             fi
         ) &
     done
+
+    local airfield_idx=${#dirs[@]}
+    (
+        local af_url out latest_tag
+        af_url=$(_airfield_repo_url)
+        out=$(GIT_TERMINAL_PROMPT=0 GIT_SSH_COMMAND="ssh -o BatchMode=yes" \
+            timeout "$timeout_sec" git ls-remote --tags "$af_url" 'refs/tags/v*' 'refs/tags/V*' 2>/dev/null || true)
+        latest_tag=$(printf '%s\n' "$out" \
+            | sed -E -n 's|.*refs/tags/([vV][0-9]+\.[0-9]+\.[0-9]+)$|\1|p' \
+            | awk '{v=$0; sub(/^[vV]/,"",v); print v "\t" $0}' \
+            | sort -V -k1,1 \
+            | tail -n 1 \
+            | cut -f2)
+        if [ -n "$latest_tag" ]; then
+            printf 'AIRFIELD|%s\n' "$latest_tag" >"$tmpdir/$airfield_idx"
+        else
+            printf 'FAIL|airfield\n' >"$tmpdir/$airfield_idx"
+        fi
+    ) &
     wait
 
-    local reached=0 unreachable=0 line
+    local reached=0 unreachable=0 line airfield_latest=""
     local entries=()
-    for ((i = 0; i < ${#dirs[@]}; i++)); do
+    for ((i = 0; i <= airfield_idx; i++)); do
         [ -f "$tmpdir/$i" ] || continue
         line=$(<"$tmpdir/$i")
         case "$line" in
             ENTRY\|*)
                 entries+=("$line")
+                reached=$((reached + 1))
+                ;;
+            AIRFIELD\|*)
+                airfield_latest=${line#AIRFIELD|}
                 reached=$((reached + 1))
                 ;;
             FAIL\|*)
@@ -105,6 +161,9 @@ _refresh_cache() {
         printf 'CHECKED_AT=%s\n' "$now"
         printf 'REACHED=%s\n' "$reached"
         printf 'UNREACHABLE=%s\n' "$unreachable"
+        if [ -n "$airfield_latest" ]; then
+            printf 'AIRFIELD_LATEST=%s\n' "$airfield_latest"
+        fi
         if [ ${#entries[@]} -gt 0 ]; then
             printf '%s\n' "${entries[@]}"
         fi
@@ -114,19 +173,25 @@ _refresh_cache() {
 _cache_checked_at=0
 _cache_reached=0
 _cache_unreachable=0
+_cache_airfield_latest=""
+_airfield_cur=""
+_airfield_latest=""
+AIRFIELD_OUTDATED=0
 OUTDATED=()
 
 _read_cache_meta() {
     _cache_checked_at=0
     _cache_reached=0
     _cache_unreachable=0
+    _cache_airfield_latest=""
     [ -f "$CACHE_FILE" ] || return 1
     local line
     while IFS= read -r line; do
         case "$line" in
-            CHECKED_AT=*)  _cache_checked_at=${line#CHECKED_AT=} ;;
-            REACHED=*)     _cache_reached=${line#REACHED=} ;;
-            UNREACHABLE=*) _cache_unreachable=${line#UNREACHABLE=} ;;
+            CHECKED_AT=*)      _cache_checked_at=${line#CHECKED_AT=} ;;
+            REACHED=*)         _cache_reached=${line#REACHED=} ;;
+            UNREACHABLE=*)     _cache_unreachable=${line#UNREACHABLE=} ;;
+            AIRFIELD_LATEST=*) _cache_airfield_latest=${line#AIRFIELD_LATEST=} ;;
         esac
     done <"$CACHE_FILE"
     case "$_cache_checked_at" in
@@ -145,7 +210,24 @@ _cache_is_stale() {
 
 _evaluate_cache() {
     OUTDATED=()
+    AIRFIELD_OUTDATED=0
+    _airfield_cur=$(_installed_airfield_version || true)
+    _airfield_latest=""
     [ -f "$CACHE_FILE" ] || return 1
+
+    if [ -n "$_airfield_cur" ] && [ -n "$_cache_airfield_latest" ]; then
+        local cur_v lat_v highest
+        cur_v=${_airfield_cur#[vV]}
+        lat_v=${_cache_airfield_latest#[vV]}
+        if [ "$cur_v" != "$lat_v" ]; then
+            highest=$(printf '%s\n%s\n' "$cur_v" "$lat_v" | sort -V | tail -n 1)
+            if [ "$highest" = "$lat_v" ]; then
+                AIRFIELD_OUTDATED=1
+                _airfield_latest=$_cache_airfield_latest
+            fi
+        fi
+    fi
+
     local line kind name dir tip head
     while IFS='|' read -r kind name dir tip; do
         [ "$kind" = "ENTRY" ] || continue
@@ -159,9 +241,9 @@ _evaluate_cache() {
     done <"$CACHE_FILE"
 }
 
-_join_outdated() {
+_join_items() {
     local joined
-    printf -v joined '%s, ' "${OUTDATED[@]}"
+    printf -v joined '%s, ' "$@"
     printf '%s' "${joined%, }"
 }
 
@@ -179,14 +261,22 @@ case "$MODE" in
         fi
         _evaluate_cache
         count=${#OUTDATED[@]}
-        if [ "$count" -gt 0 ]; then
-            repos=$(_join_outdated)
+        if [ "$count" -eq 0 ] && [ "$AIRFIELD_OUTDATED" -eq 1 ]; then
+            printf '${color grey}Updates: ${color yellow}airfield behind\n'
+            printf '${font Ubuntu Mono:size=13}${color orange}  %s -> %s${font}\n' "$_airfield_cur" "$_airfield_latest"
+        elif [ "$count" -gt 0 ]; then
+            items=(${OUTDATED[@]+"${OUTDATED[@]}"})
+            if [ "$AIRFIELD_OUTDATED" -eq 1 ]; then
+                items+=("airfield")
+            fi
+            total=${#items[@]}
+            repos=$(_join_items "${items[@]}")
             if [ ${#repos} -gt 42 ]; then
                 repos="${repos:0:39}..."
             fi
             label="repos"
-            [ "$count" -eq 1 ] && label="repo"
-            printf '${color grey}Updates: ${color yellow}%d %s behind (pull)\n' "$count" "$label"
+            [ "$total" -eq 1 ] && label="repo"
+            printf '${color grey}Updates: ${color yellow}%d %s behind (pull)\n' "$total" "$label"
             printf '${font Ubuntu Mono:size=13}${color orange}  %s${font}\n' "$repos"
         elif [ "$_cache_reached" -eq 0 ] && [ "$_cache_unreachable" -gt 0 ]; then
             printf '${color grey}Updates: ${color white}offline\n'
@@ -209,13 +299,22 @@ case "$MODE" in
             c_bold='\033[1m'
             c_reset='\033[0m'
         fi
-        if [ "$count" -gt 0 ]; then
-            repos=$(_join_outdated)
-            printf "${c_yellow}${c_bold}[UT-AV] Upstream changes available (pull needed):${c_reset} %s\n" "$repos"
-            printf "        Update workspace and all repos:\n"
-            printf "          ${c_bold}%s${c_reset}\n" "$UPDATE_CMD"
+        if [ "$count" -gt 0 ] || [ "$AIRFIELD_OUTDATED" -eq 1 ]; then
+            if [ "$count" -gt 0 ]; then
+                repos=$(_join_items ${OUTDATED[@]+"${OUTDATED[@]}"})
+                printf "${c_yellow}${c_bold}[UT-AV] Upstream changes available (pull needed):${c_reset} %s\n" "$repos"
+                printf "        Update workspace and all repos:\n"
+                printf "          ${c_bold}%s${c_reset}\n" "$UPDATE_CMD"
+            fi
+            if [ "$AIRFIELD_OUTDATED" -eq 1 ]; then
+                printf "${c_yellow}${c_bold}[UT-AV] Airfield update available:${c_reset} %s -> %s\n" "$_airfield_cur" "$_airfield_latest"
+                printf "        Update Airfield:\n"
+                printf "          ${c_bold}%s${c_reset}\n" "$AIRFIELD_UPDATE_CMD"
+            fi
         elif [ "$_cache_reached" -eq 0 ] && [ "$_cache_unreachable" -gt 0 ]; then
             printf "${c_dim}[UT-AV] Workspace updates: offline (could not reach GitHub)${c_reset}\n"
+        elif [ -n "$_airfield_cur" ]; then
+            printf "${c_green}[UT-AV] Workspace, repos, and Airfield (%s) are up to date.${c_reset}\n" "$_airfield_cur"
         else
             printf "${c_green}[UT-AV] Workspace and all repos are up to date.${c_reset}\n"
         fi
