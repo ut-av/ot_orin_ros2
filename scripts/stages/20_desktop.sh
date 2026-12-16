@@ -135,7 +135,8 @@ desktop_launchers() {
 Name=UT Automata GUI
 Exec=$TARGET_HOME/.local/bin/launch_gui.sh
 Comment=Launch the UT Automata GUI
-Terminal=true
+Terminal=false
+StartupNotify=false
 Type=Application
 Icon=display-projector
 EOF
