@@ -38,7 +38,18 @@ IMAGE_ONLY_PACKAGES=(vnc rviz2)
 
 # --- Network ----------------------------------------------------------------
 WIFI_SSID="utexas-iot"
-WIFI_PSK="REDACTED_WIFI_PSK"
+# Wi-Fi password is kept out of git. Already-configured cars already have a
+# saved NetworkManager profile. On a freshly flashed car, pass WIFI_PSK in
+# the environment (`WIFI_PSK=... sudo -E ./scripts/bootstrap.sh`), save
+# `WIFI_PSK="..."` in gitignored `scripts/config.local.sh`, or enter it when
+# bootstrap.sh prompts interactively.
+WIFI_PSK="${WIFI_PSK:-}"
+_CONFIG_DIR="${THIS_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)}"
+if [ -f "$_CONFIG_DIR/config.local.sh" ]; then
+    # shellcheck source=/dev/null
+    source "$_CONFIG_DIR/config.local.sh"
+fi
+unset _CONFIG_DIR
 
 # WireGuard VPN to robofleet. Each car's address comes from its name:
 # utavXX -> 10.1.0.1XX, atXX -> 10.1.0.(59+XX).

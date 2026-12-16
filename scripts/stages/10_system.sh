@@ -46,6 +46,19 @@ system_wifi() {
     if grep -qxF "$WIFI_SSID" <<<"$(nmcli -t -f NAME connection show)"; then
         ok "a profile for $WIFI_SSID exists"
     else
+        if [ -z "${WIFI_PSK:-}" ] && [ "$CHECK_ONLY" = 0 ] && [ -t 0 ]; then
+            read -rsp "Wi-Fi password for $WIFI_SSID (leave blank to skip): " WIFI_PSK
+            echo
+        fi
+        if [ -z "${WIFI_PSK:-}" ]; then
+            if [ "$CHECK_ONLY" = 1 ]; then
+                info "would create Wi-Fi profile for $WIFI_SSID (requires WIFI_PSK)"
+            else
+                warn "WIFI_PSK is not set; skipping $WIFI_SSID profile"
+                todo "Set WIFI_PSK (or create scripts/config.local.sh) and re-run: sudo -E ~/ot_orin_ros2/scripts/bootstrap.sh --only system"
+            fi
+            return 0
+        fi
         run nmcli connection add type wifi con-name "$WIFI_SSID" ifname "$wifi_dev" \
             ssid "$WIFI_SSID" wifi-sec.key-mgmt wpa-psk wifi-sec.psk "$WIFI_PSK" \
             connection.autoconnect yes

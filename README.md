@@ -15,7 +15,7 @@ link to the website too.
 In short, on the car:
 
 ```bash
-git clone git@github.com:ut-av/ot_orin_ros2.git ~/ot_orin_ros2
+git clone https://github.com/ut-av/ot_orin_ros2.git ~/ot_orin_ros2
 tmux new -s setup
 sudo ~/ot_orin_ros2/scripts/bootstrap.sh utav01      # --check to only report
 ```
@@ -35,8 +35,10 @@ The rest of this file is for people who change the script.
 ## Settings
 
 Everything you might change lives in `scripts/config.sh`. Don't change the
-stage scripts for these. `config.sh` holds the Wi-Fi password, which is one
-reason this repository is private: keep it out of the website.
+stage scripts for these. The Wi-Fi password (`WIFI_PSK`) is kept out of git:
+pass it with `WIFI_PSK=... sudo -E ./scripts/bootstrap.sh`, store it in the
+gitignored `scripts/config.local.sh`, or enter it when `bootstrap.sh` prompts
+during initial bring-up.
 
 ## Adding a step
 
