@@ -15,6 +15,7 @@ stage_desktop() {
     desktop_rotation
     desktop_gnome_settings
     desktop_tmux
+    desktop_plan_control
 }
 
 # Files in the car user's home folder are written as that user.
@@ -249,5 +250,31 @@ desktop_tmux() {
         ok "$conf has 'set -g mouse on'"
     else
         run_as_user sh -c "echo 'set -g mouse on' >> '$conf'"
+    fi
+}
+
+desktop_plan_control() {
+    step "Host Airfield plan control daemon (roboracer-plan-control.service)"
+    _user_file "$TARGET_HOME/.config/systemd/user/roboracer-plan-control.service" 644 <<'EOF'
+[Unit]
+Description=RoboRacer Airfield Plan Control Daemon
+After=default.target
+
+[Service]
+Type=simple
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=/usr/bin/python3 %h/roboracer_ws/scripts/plan_control_daemon.py
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=default.target
+EOF
+    if [ "$CHECK_ONLY" = 0 ] && [ -S "/run/user/$TARGET_UID/bus" ]; then
+        as_user env             XDG_RUNTIME_DIR="/run/user/$TARGET_UID"             DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$TARGET_UID/bus"             systemctl --user daemon-reload 2>/dev/null || true
+        as_user env             XDG_RUNTIME_DIR="/run/user/$TARGET_UID"             DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$TARGET_UID/bus"             systemctl --user enable --now roboracer-plan-control.service 2>/dev/null ||             warn "couldn't start roboracer-plan-control.service"
+        if [ "$WROTE" = 1 ]; then
+            as_user env                 XDG_RUNTIME_DIR="/run/user/$TARGET_UID"                 DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$TARGET_UID/bus"                 systemctl --user restart roboracer-plan-control.service 2>/dev/null || true
+        fi
     fi
 }

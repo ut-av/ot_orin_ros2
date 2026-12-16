@@ -13,6 +13,12 @@
 cd "$HOME/roboracer_ws" || { echo "No ~/roboracer_ws. Run ot_orin_ros2's bootstrap.sh first."; read -rp "Press Enter to close."; exit 1; }
 export PATH="$HOME/.local/bin:$PATH"
 
+systemctl --user start roboracer-plan-control.service 2>/dev/null || true
+for _ in $(seq 1 20); do
+    [ -S "/run/user/$(id -u)/roboracer-plan-control/control.sock" ] && break
+    sleep 0.1
+done
+
 airfield package cmd ut_automata -- bash -lc \
     'DISPLAY=:0 XAUTHORITY=/run/user/$(id -u)/gdm/Xauthority ros2 run ut_automata gui'
 status=$?

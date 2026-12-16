@@ -257,6 +257,18 @@ workspace_air() {
             warn "$air doesn't share ~/$WS_NAME/params, so the camera node can't read its calibration and /camera_0/image_rect never publishes"
             todo "Add '  - ~/$WS_NAME/params' under mounts: in $air, so the camera finds its calibration; see $DOCS_URL/tools/airfield/#the-air-file"
         fi
+        if grep -qE "^[[:space:]]*-[[:space:]]*[^#[:space:]]*roboracer_ws/plans/?[[:space:]]*\$" "$air"; then
+            ok "$air shares ~/$WS_NAME/plans"
+        else
+            warn "$air doesn't share ~/$WS_NAME/plans, so the GUI can't list Airfield plans"
+            todo "Add '  - ~/$WS_NAME/plans' under mounts: in $air, so the GUI lists plans; see $DOCS_URL/tools/airfield/#the-air-file"
+        fi
+        if grep -qF '/run/user/$UID/roboracer-plan-control' "$air"; then
+            ok "$air shares /run/user/\$UID/roboracer-plan-control"
+        else
+            warn "$air doesn't share /run/user/\$UID/roboracer-plan-control, so the GUI can't control plans from inside the container"
+            todo "Add '  - /run/user/\$UID/roboracer-plan-control' under mounts: in $air; see $DOCS_URL/tools/airfield/#the-air-file"
+        fi
         return 0
     fi
     write_file "$air" 644 "$TARGET_USER:$TARGET_GROUP" <<'EOF'
@@ -270,6 +282,9 @@ mounts:
   - ~/roboracer_ws/data
   # camera calibration files (params/cameras/<id>/calibration.txt)
   - ~/roboracer_ws/params
+  # Airfield plan YAMLs and host plan-controller Unix socket
+  - ~/roboracer_ws/plans
+  - /run/user/$UID/roboracer-plan-control
 EOF
 }
 
